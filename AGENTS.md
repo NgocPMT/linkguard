@@ -22,4 +22,3 @@
 ## ESM & Tooling
 
 - All workspace packages use `"type": "module"`. In `apps/api`, `packages/shared`, and `packages/sdk`, relative imports must end in `.js`, and `import.meta.dirname` replaces `__dirname`.
-- Before committing, ensure formatting (`pnpm fmt:check`), linting (`pnpm lint`), typechecking (`pnpm typecheck`), builds (`pnpm build`), unit tests (`pnpm test`), and integration tests (`pnpm test:integration`) pass.
