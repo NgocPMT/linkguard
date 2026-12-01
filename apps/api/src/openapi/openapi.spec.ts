@@ -1,13 +1,20 @@
+import { Controller, Get } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { AppController } from '../app.controller.js';
-import { AppService } from '../app.service.js';
 import {
   buildOpenApiDocument,
   createSwaggerConfig,
   zodToOpenApiSchema,
 } from './openapi.js';
+
+@Controller('ping')
+class PingController {
+  @Get()
+  ping(): string {
+    return 'pong';
+  }
+}
 
 describe('OpenAPI helpers', () => {
   describe('zodToOpenApiSchema', () => {
@@ -68,8 +75,7 @@ describe('OpenAPI helpers', () => {
   describe('buildOpenApiDocument', () => {
     it('generates an OpenAPI document with paths and security schemes', async () => {
       const moduleRef = await Test.createTestingModule({
-        controllers: [AppController],
-        providers: [AppService],
+        controllers: [PingController],
       }).compile();
 
       const app = moduleRef.createNestApplication();
@@ -79,7 +85,7 @@ describe('OpenAPI helpers', () => {
         const doc = buildOpenApiDocument(app);
 
         expect(doc.openapi).toMatch(/^3\./);
-        expect(doc.paths).toHaveProperty('/');
+        expect(doc.paths).toHaveProperty('/ping');
         expect(doc.components?.securitySchemes).toHaveProperty('bearer');
         expect(doc.components?.securitySchemes).toHaveProperty('lg_session');
       } finally {

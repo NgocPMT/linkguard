@@ -4,13 +4,35 @@ export type ClientOptions = {
     baseUrl: string;
 };
 
-export type AppControllerGetHelloData = {
+export type HealthControllerCheckData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api';
+    url: '/api/health';
 };
 
-export type AppControllerGetHelloResponses = {
-    200: unknown;
+export type HealthControllerCheckErrors = {
+    /**
+     * One or more dependencies are unreachable
+     */
+    503: {
+        status: 'error';
+        db: 'up' | 'down';
+        redis: 'up' | 'down';
+    };
 };
+
+export type HealthControllerCheckError = HealthControllerCheckErrors[keyof HealthControllerCheckErrors];
+
+export type HealthControllerCheckResponses = {
+    /**
+     * Database and Redis are reachable
+     */
+    200: {
+        status: 'ok';
+        db: 'up';
+        redis: 'up';
+    };
+};
+
+export type HealthControllerCheckResponse = HealthControllerCheckResponses[keyof HealthControllerCheckResponses];

@@ -1,16 +1,66 @@
 {
   "openapi": "3.0.0",
   "paths": {
-    "/api": {
+    "/api/health": {
       "get": {
-        "operationId": "AppController_getHello",
+        "operationId": "HealthController_check",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Database and Redis are reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok"]
+                    },
+                    "db": {
+                      "type": "string",
+                      "enum": ["up"]
+                    },
+                    "redis": {
+                      "type": "string",
+                      "enum": ["up"]
+                    }
+                  },
+                  "required": ["status", "db", "redis"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more dependencies are unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": ["error"]
+                    },
+                    "db": {
+                      "type": "string",
+                      "enum": ["up", "down"]
+                    },
+                    "redis": {
+                      "type": "string",
+                      "enum": ["up", "down"]
+                    }
+                  },
+                  "required": ["status", "db", "redis"],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "tags": ["App"]
+        "summary": "Check database and Redis readiness",
+        "tags": ["Health"]
       }
     }
   },
