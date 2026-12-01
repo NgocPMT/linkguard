@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "oxlint --type-aware",
+    "lint": "oxlint --type-aware --deny-warnings",
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
     "typecheck": "tsc -b",
@@ -12,14 +12,26 @@
     "test": "pnpm -r --if-present test",
     "test:integration": "pnpm --filter @linkguard/api test:integration",
     "dev:api": "pnpm --filter @linkguard/api start:dev",
-    "dev:web": "pnpm --filter @linkguard/web dev"
+    "dev:web": "pnpm --filter @linkguard/web dev",
+    "prepare": "husky"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "oxfmt": "^0.80.0",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
     "vitest": "^4.1.2"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,mjs,cjs,json,css,md,yml,yaml}": [
+      "oxfmt --write"
+    ],
+    "*.{ts,tsx,js,jsx,mjs,cjs}": [
+      "oxlint --type-aware --deny-warnings"
+    ]
   }
 }
