@@ -4,7 +4,8 @@
     "**/dist/**",
     "**/dist-types/**",
     "**/node_modules/**",
-    "**/coverage/**"
+    "**/coverage/**",
+    "**/generated/**"
   ],
   "rules": {
     "typescript/no-explicit-any": "error",

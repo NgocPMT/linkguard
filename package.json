@@ -11,6 +11,7 @@
     "build": "pnpm -r --workspace-concurrency=1 build",
     "test": "pnpm -r --if-present test",
     "test:integration": "pnpm --filter @linkguard/api test:integration",
+    "sdk:generate": "pnpm --filter @linkguard/api openapi:generate && pnpm --filter @linkguard/sdk generate",
     "dev:api": "pnpm --filter @linkguard/api start:dev",
     "dev:web": "pnpm --filter @linkguard/web dev",
     "prepare": "husky"
