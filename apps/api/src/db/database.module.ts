@@ -1,17 +1,18 @@
 import { Global, Module } from '@nestjs/common';
 import { DrizzleModule } from '@nestjs/drizzle';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { ENV_CONFIG } from '../config/app-config.module.js';
+import type { EnvConfig } from '../config/env.js';
 import * as schema from './schema.js';
 
 @Global()
 @Module({
   imports: [
     DrizzleModule.forRootAsync({
-      useFactory: () => ({
+      inject: [ENV_CONFIG],
+      useFactory: (config: EnvConfig) => ({
         drizzle,
-        connection:
-          process.env.DATABASE_URL ??
-          'postgresql://linkguard:linkguard_dev_password@localhost:5432/linkguard',
+        connection: config.DATABASE_URL,
         schema,
       }),
     }),

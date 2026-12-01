@@ -8,7 +8,7 @@ export type AppControllerGetHelloData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/';
+    url: '/api';
 };
 
 export type AppControllerGetHelloResponses = {
