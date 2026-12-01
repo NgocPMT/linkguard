@@ -1,49 +1,39 @@
 {
-  "name": "linkguard",
+  "name": "linkguard-monorepo",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
   "private": true,
-  "license": "UNLICENSED",
   "type": "module",
+  "packageManager": "pnpm@12.14.0",
   "scripts": {
-    "build": "nest build",
-    "deploy": "nest deploy",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "start": "nest start",
-    "start:dev": "nest start --watch",
-    "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
-    "lint": "oxlint --type-aware src/ test/",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:cov": "vitest run --coverage",
-    "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
-  },
-  "dependencies": {
-    "@nestjs/common": "^12.0.1",
-    "@nestjs/core": "^12.0.1",
-    "@nestjs/platform-express": "^12.0.1",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "lint": "oxlint --type-aware --deny-warnings",
+    "fmt": "oxfmt --write .",
+    "fmt:check": "oxfmt --check .",
+    "typecheck": "tsc -b",
+    "build": "pnpm -r --workspace-concurrency=1 build",
+    "test": "pnpm -r --if-present test",
+    "test:integration": "pnpm --filter @linkguard/api test:integration",
+    "sdk:generate": "pnpm --filter @linkguard/api openapi:generate && pnpm --filter @linkguard/sdk generate",
+    "dev:api": "pnpm --filter @linkguard/api start:dev",
+    "dev:web": "pnpm --filter @linkguard/web dev",
+    "prepare": "husky"
   },
   "devDependencies": {
-    "@nestjs/cli": "^12.0.0",
-    "@nestjs/mau": "^0.2.6",
-    "@nestjs/schematics": "^12.0.0",
-    "@nestjs/testing": "^12.0.1",
-    "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
-    "@types/supertest": "^7.0.0",
-    "@vitest/coverage-v8": "^4.1.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "oxfmt": "^0.80.0",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
-    "prettier": "^3.4.2",
-    "source-map-support": "^0.5.21",
-    "supertest": "^7.0.0",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
     "vitest": "^4.1.2"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,mjs,cjs,json,css,md,yml,yaml}": [
+      "oxfmt --write --no-error-on-unmatched-pattern"
+    ],
+    "*.{ts,tsx,js,jsx,mjs,cjs}": [
+      "oxlint --type-aware --deny-warnings"
+    ]
   }
 }

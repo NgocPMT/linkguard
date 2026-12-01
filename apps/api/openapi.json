@@ -1,0 +1,40 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "AppController_getHello",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["App"]
+      }
+    }
+  },
+  "info": {
+    "title": "LinkGuard API",
+    "description": "Self-hosted broken link checker & site graph API",
+    "version": "0.0.1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      },
+      "lg_session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "lg_session"
+      }
+    },
+    "schemas": {}
+  }
+}
