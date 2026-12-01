@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isInternalUrl, normalizeUrl } from '../url.js';
+import { isInternalUrl, normalizeUrl } from './url.js';
 
 describe('normalizeUrl', () => {
   it('resolves relative paths against baseUrl and strips fragments', () => {
