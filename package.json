@@ -30,7 +30,7 @@
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs,json,css,md,yml,yaml}": [
-      "oxfmt --write"
+      "oxfmt --write --no-error-on-unmatched-pattern"
     ],
     "*.{ts,tsx,js,jsx,mjs,cjs}": [
       "oxlint --type-aware --deny-warnings"
