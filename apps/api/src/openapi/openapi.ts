@@ -1,13 +1,3 @@
-import {
-  createChannelSchema,
-  createSiteSchema,
-  graphQuerySchema,
-  listCrawlsQuerySchema,
-  loginSchema,
-  updateChannelSchema,
-  updateSiteChannelsSchema,
-  updateSiteSchema,
-} from '@linkguard/shared';
 import type { INestApplication } from '@nestjs/common';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -17,17 +7,6 @@ type OpenApiSchemaObject = Exclude<
   NonNullable<NonNullable<OpenAPIObject['components']>['schemas']>[string],
   { $ref: string }
 >;
-
-const SHARED_SCHEMAS: Record<string, z.ZodType> = {
-  LoginInput: loginSchema,
-  CreateSiteInput: createSiteSchema,
-  UpdateSiteInput: updateSiteSchema,
-  UpdateSiteChannelsInput: updateSiteChannelsSchema,
-  CreateChannelInput: createChannelSchema,
-  UpdateChannelInput: updateChannelSchema,
-  ListCrawlsQuery: listCrawlsQuerySchema,
-  GraphQuery: graphQuerySchema,
-};
 
 /**
  * Converts a Zod v4 schema into an OpenAPI 3.0 SchemaObject.
@@ -69,16 +48,8 @@ export function createSwaggerConfig(): Omit<OpenAPIObject, 'paths'> {
 }
 
 /**
- * Generates the OpenAPI document for the NestJS app and registers shared Zod schemas.
+ * Generates the OpenAPI document for the NestJS application.
  */
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
-  const document = SwaggerModule.createDocument(app, createSwaggerConfig());
-  document.components ??= {};
-  document.components.schemas ??= {};
-
-  for (const [name, zodSchema] of Object.entries(SHARED_SCHEMAS)) {
-    document.components.schemas[name] = zodToOpenApiSchema(zodSchema);
-  }
-
-  return document;
+  return SwaggerModule.createDocument(app, createSwaggerConfig());
 }

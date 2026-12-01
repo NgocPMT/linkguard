@@ -1,10 +1,6 @@
 import { Test } from '@nestjs/testing';
-import {
-  createChannelSchema,
-  createSiteSchema,
-  loginSchema,
-} from '@linkguard/shared';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { AppController } from '../app.controller.js';
 import { AppService } from '../app.service.js';
 import {
@@ -16,7 +12,13 @@ import {
 describe('OpenAPI helpers', () => {
   describe('zodToOpenApiSchema', () => {
     it('converts Zod v4 object schemas to OpenAPI 3.0 schemas without $schema', () => {
-      const schema = zodToOpenApiSchema(createSiteSchema);
+      const siteSchema = z.object({
+        name: z.string().min(1).max(100),
+        startUrl: z.url(),
+        maxDepth: z.number().int().min(0).max(10).default(3),
+      });
+
+      const schema = zodToOpenApiSchema(siteSchema);
 
       expect(schema).not.toHaveProperty('$schema');
       expect(schema.type).toBe('object');
@@ -26,14 +28,24 @@ describe('OpenAPI helpers', () => {
       );
     });
 
-    it('converts discriminated union schemas like createChannelSchema', () => {
-      const schema = zodToOpenApiSchema(createChannelSchema);
+    it('converts discriminated union schemas', () => {
+      const channelSchema = z.discriminatedUnion('type', [
+        z.object({ type: z.literal('discord'), webhookUrl: z.url() }),
+        z.object({ type: z.literal('telegram'), chatId: z.string() }),
+      ]);
+
+      const schema = zodToOpenApiSchema(channelSchema);
 
       expect(schema).not.toHaveProperty('$schema');
       expect(schema.oneOf ?? schema.anyOf).toBeDefined();
     });
 
-    it('converts loginSchema with email format', () => {
+    it('preserves email format from Zod v4 schemas', () => {
+      const loginSchema = z.object({
+        email: z.email(),
+        password: z.string().min(1),
+      });
+
       const schema = zodToOpenApiSchema(loginSchema);
       const emailProp = schema.properties?.['email'] as
         | { format?: string }
@@ -54,7 +66,7 @@ describe('OpenAPI helpers', () => {
   });
 
   describe('buildOpenApiDocument', () => {
-    it('generates an OpenAPI document with paths and shared component schemas', async () => {
+    it('generates an OpenAPI document with paths and security schemes', async () => {
       const moduleRef = await Test.createTestingModule({
         controllers: [AppController],
         providers: [AppService],
@@ -68,9 +80,8 @@ describe('OpenAPI helpers', () => {
 
         expect(doc.openapi).toMatch(/^3\./);
         expect(doc.paths).toHaveProperty('/');
-        expect(doc.components?.schemas).toHaveProperty('LoginInput');
-        expect(doc.components?.schemas).toHaveProperty('CreateSiteInput');
-        expect(doc.components?.schemas).toHaveProperty('CreateChannelInput');
+        expect(doc.components?.securitySchemes).toHaveProperty('bearer');
+        expect(doc.components?.securitySchemes).toHaveProperty('lg_session');
       } finally {
         await app.close();
       }
