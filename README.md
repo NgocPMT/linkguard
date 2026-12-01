@@ -1,28 +1,27 @@
 # LinkGuard
 
-LinkGuard is a self-hosted broken link checker and site link-graph monitor. It crawls websites with Breadth-First Search to map internal pages and check external outbound links, streams live crawl progress to a force-directed graph dashboard, and sends alerts when broken links appear.
+LinkGuard is a self-hosted broken link checker and site link monitor. It scans your websites, maps how pages link to each other, shows live scan progress on an interactive graph, and sends alerts when links break.
 
 ## Planned capabilities
 
-- **BFS link crawler.** Crawls internal pages within a configured depth and page budget, normalizes URLs while preserving query strings and stripping tracking parameters such as `utm_*`, `fbclid`, and `gclid`, optionally follows `robots.txt`, and checks external links as leaf nodes using `HEAD` with a `GET` fallback.
-- **Hybrid fetcher.** Uses HTTP and Cheerio HTML parsing by default, with optional headless Chromium via Playwright per site for JavaScript-rendered single-page applications.
-- **Three-state health classification.** Classifies every checked URL as `healthy` for `2xx`, `warning` for `3xx` redirects, `403`, or `429`, and `broken` for remaining `4xx` or `5xx` responses, timeouts, DNS or TLS errors, network errors, and redirect loops.
-- **Manual and scheduled crawls.** Runs jobs through BullMQ and Redis with per-site cron schedules, active-crawl deduplication, cancellation, and configurable snapshot retention.
-- **Live link graph dashboard.** Streams crawl events over Server-Sent Events to a React and Vite dashboard rendered with `react-force-graph-2d`.
-- **Multi-channel alerting.** Stores encrypted credentials at rest for Discord, Slack, Telegram, and HMAC-signed webhook channels.
-- **Self-hosted authentication.** Seeds a single admin account from environment variables and issues `HttpOnly` `SameSite=Lax` JWT cookies behind reverse-proxy HTTPS such as Caddy or Nginx, with `Authorization: Bearer` support for scripts.
-- **API-first contract.** Defines Zod v4 schemas in NestJS to serve OpenAPI documentation at `/api/docs` via `@nestjs/swagger` and generate a typed fetch client in `@linkguard/sdk` via `@hey-api/openapi-ts`.
+- **Full site scanning.** Follows internal links across your site within your depth and page limits, strips tracking parameters from URLs, optionally respects `robots.txt`, and checks external links.
+- **Standard and JavaScript sites.** Scans static pages quickly by default, and can render JavaScript-heavy sites in a headless browser when enabled per site.
+- **Clear link health.** Marks every checked link as healthy, warning, or broken for redirects, blocked pages, missing pages, timeouts, and network errors.
+- **Manual and scheduled runs.** Lets you start scans on demand or run them on a recurring schedule, cancel active scans, and choose how many past snapshots to keep.
+- **Live link graph.** Shows scan progress as it happens and lets you inspect broken links and the pages that link to them on an interactive graph.
+- **Alerts where you work.** Sends notifications to Discord, Slack, Telegram, or custom webhooks whenever a scan finds broken links.
+- **Private admin access.** Protects the dashboard with an admin login and supports API tokens for scripts.
 
 ## Monorepo structure
 
 ```text
 .
 ├── apps/
-│   ├── api/            # NestJS v12 API, Drizzle ORM schema and migrations, BullMQ workers
-│   └── web/            # Vite, React 19, and Tailwind CSS web dashboard
+│   ├── api/            # Backend server, database migrations, and background jobs
+│   └── web/            # Web dashboard
 ├── packages/
-│   ├── sdk/            # Generated TypeScript fetch client from @hey-api/openapi-ts
-│   └── shared/         # Shared URL normalizer and tracker-stripping utilities
+│   ├── sdk/            # Generated API client
+│   └── shared/         # Shared URL utilities
 ├── docker-compose.yml  # PostgreSQL 17 and Redis 7 for local development
 └── .env.example        # Environment variable template
 ```
@@ -31,7 +30,7 @@ LinkGuard is a self-hosted broken link checker and site link-graph monitor. It c
 
 - Node.js 24 or later
 - pnpm 12 or later
-- Docker and Docker Compose for PostgreSQL 17 and Redis 7
+- Docker and Docker Compose
 
 ## Local setup
 
@@ -49,13 +48,13 @@ LinkGuard is a self-hosted broken link checker and site link-graph monitor. It c
 
    Set `JWT_SECRET`, a 64-character hex `ENCRYPTION_KEY` generated with `openssl rand -hex 32`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `.env`.
 
-3. Start PostgreSQL 17 and Redis 7.
+3. Start PostgreSQL and Redis.
 
    ```bash
    docker compose up -d --wait
    ```
 
-   If host ports `5432` or `6379` are already allocated, override them and update `DATABASE_URL` and `REDIS_URL` in `.env` to match.
+   If host ports `5432` or `6379` are already in use, override them and update `DATABASE_URL` and `REDIS_URL` in `.env` to match.
 
    ```bash
    POSTGRES_PORT=55432 REDIS_PORT=56379 docker compose up -d --wait
@@ -70,10 +69,10 @@ LinkGuard is a self-hosted broken link checker and site link-graph monitor. It c
 5. Start the API and web development servers in separate terminals.
 
    ```bash
-   # NestJS API on http://localhost:3000 with Swagger UI at /api/docs
+   # API server on http://localhost:3000 with API docs at /api/docs
    pnpm dev:api
 
-   # React web UI on http://localhost:5173, proxying /api to localhost:3000
+   # Web dashboard on http://localhost:5173
    pnpm dev:web
    ```
 
@@ -89,12 +88,12 @@ pnpm lint
 pnpm typecheck
 pnpm build
 
-# Unit tests without database or Redis
+# Unit tests
 pnpm test
 
-# Integration tests against PostgreSQL using DATABASE_URL
+# Integration tests against PostgreSQL
 pnpm test:integration
 
-# Regenerate apps/api/openapi.json and packages/sdk
+# Regenerate API spec and client SDK
 pnpm sdk:generate
 ```
