@@ -26,6 +26,7 @@ const VALID_TEST_ENV = {
   ENCRYPTION_KEY: '0123456789abcdef'.repeat(4),
   ADMIN_EMAIL: 'admin@linkguard.local',
   ADMIN_PASSWORD: 'strong-password-123',
+  LINKGUARD_SKIP_BOOTSTRAP: 'true',
 };
 
 describe('App setup & ConfigModule wiring', () => {

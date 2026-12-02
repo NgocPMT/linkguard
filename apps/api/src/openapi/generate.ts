@@ -14,6 +14,7 @@ function ensureOfflineGenerateEnv(): void {
   process.env.ENCRYPTION_KEY ??= '0'.repeat(64);
   process.env.ADMIN_EMAIL ??= 'admin@linkguard.local';
   process.env.ADMIN_PASSWORD ??= 'openapi-placeholder-password';
+  process.env.LINKGUARD_SKIP_BOOTSTRAP ??= 'true';
 }
 
 async function generate(): Promise<void> {
