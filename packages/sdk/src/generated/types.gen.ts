@@ -123,3 +123,29 @@ export type AuthControllerLogoutResponses = {
 };
 
 export type AuthControllerLogoutResponse = AuthControllerLogoutResponses[keyof AuthControllerLogoutResponses];
+
+export type AuthControllerMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me';
+};
+
+export type AuthControllerMeErrors = {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+};
+
+export type AuthControllerMeResponses = {
+    /**
+     * Authenticated administrator profile
+     */
+    200: {
+        id: string;
+        email: string;
+    };
+};
+
+export type AuthControllerMeResponse = AuthControllerMeResponses[keyof AuthControllerMeResponses];

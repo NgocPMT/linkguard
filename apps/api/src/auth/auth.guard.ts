@@ -13,7 +13,10 @@ import type { EnvConfig } from '../config/env.js';
 import { UsersRepository } from '../users/users.repository.js';
 import type { AuthUser } from './auth.schemas.js';
 import { ACCESS_COOKIE_NAME } from './auth.service.js';
+import { assertSameOriginForCookieRequest } from './origin-check.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
+
+const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export interface AuthenticatedRequest extends Request {
   user: AuthUser;
@@ -40,11 +43,11 @@ export class AuthGuard implements CanActivate {
 
   constructor(
     private readonly reflector: Reflector,
-    @Inject(ENV_CONFIG) config: EnvConfig,
+    @Inject(ENV_CONFIG) private readonly config: EnvConfig,
     private readonly usersRepository: UsersRepository,
   ) {
     this.jwtVerifier = new JwtVerifier({
-      key: config.JWT_SECRET,
+      key: this.config.JWT_SECRET,
       algorithms: ['HS256'],
     });
   }
@@ -65,6 +68,14 @@ export class AuthGuard implements CanActivate {
 
     if (!rawToken) {
       throw new UnauthorizedException('Authentication required');
+    }
+
+    if (
+      !bearerToken &&
+      cookieToken &&
+      MUTATION_METHODS.has(req.method.toUpperCase())
+    ) {
+      assertSameOriginForCookieRequest(req, this.config.CORS_ORIGIN);
     }
 
     let claims: JwtClaims;

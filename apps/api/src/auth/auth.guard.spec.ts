@@ -1,4 +1,8 @@
-import { UnauthorizedException, type ExecutionContext } from '@nestjs/common';
+import {
+  ForbiddenException,
+  UnauthorizedException,
+  type ExecutionContext,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtSigner } from '@nestjs/authentication';
 import { describe, expect, it, vi } from 'vitest';
@@ -201,5 +205,87 @@ describe('AuthGuard', () => {
     await expect(guard.canActivate(ctx2)).rejects.toThrow(
       UnauthorizedException,
     );
+  });
+
+  it('rejects cookie-authenticated mutations with mismatched Origin or Referer', async () => {
+    findById.mockResolvedValue(activeUser);
+    const token = await signTestJwt(activeUser.id);
+    const guard = new AuthGuard(
+      new Reflector(),
+      { ...mockConfig, CORS_ORIGIN: 'https://app.example.com' },
+      mockUsersRepo,
+    );
+
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const { context: crossOrigin } = createMockContext({
+        method,
+        cookies: { [ACCESS_COOKIE_NAME]: token },
+        headers: {
+          host: 'api.example.com',
+          origin: 'https://evil.example.com',
+        },
+      });
+      await expect(guard.canActivate(crossOrigin)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      const { context: crossReferer } = createMockContext({
+        method,
+        cookies: { [ACCESS_COOKIE_NAME]: token },
+        headers: {
+          host: 'api.example.com',
+          referer: 'https://evil.example.com/attack',
+        },
+      });
+      await expect(guard.canActivate(crossReferer)).rejects.toThrow(
+        ForbiddenException,
+      );
+    }
+  });
+
+  it('allows cookie-authenticated mutations with matching Origin and GET without Origin', async () => {
+    findById.mockResolvedValue(activeUser);
+    const token = await signTestJwt(activeUser.id);
+    const guard = new AuthGuard(
+      new Reflector(),
+      { ...mockConfig, CORS_ORIGIN: 'https://app.example.com' },
+      mockUsersRepo,
+    );
+
+    const { context: postCtx } = createMockContext({
+      method: 'POST',
+      cookies: { [ACCESS_COOKIE_NAME]: token },
+      headers: {
+        host: 'api.example.com',
+        origin: 'https://app.example.com',
+      },
+    });
+    await expect(guard.canActivate(postCtx)).resolves.toBe(true);
+
+    const { context: getCtx } = createMockContext({
+      method: 'GET',
+      cookies: { [ACCESS_COOKIE_NAME]: token },
+      headers: { host: 'api.example.com' },
+    });
+    await expect(guard.canActivate(getCtx)).resolves.toBe(true);
+  });
+
+  it('allows Bearer-authenticated mutations without Origin or Referer', async () => {
+    findById.mockResolvedValue(activeUser);
+    const token = await signTestJwt(activeUser.id);
+    const guard = new AuthGuard(
+      new Reflector(),
+      { ...mockConfig, CORS_ORIGIN: 'https://app.example.com' },
+      mockUsersRepo,
+    );
+
+    const { context } = createMockContext({
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        host: 'api.example.com',
+      },
+    });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Inject,
@@ -11,7 +12,9 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiBody,
+  ApiCookieAuth,
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
@@ -26,6 +29,8 @@ import { zodToOpenApiSchema } from '../openapi/openapi.js';
 import {
   type AuthTokensResponse,
   AuthTokensResponseSchema,
+  type AuthUser,
+  AuthUserSchema,
   type LoginInput,
   LoginSchema,
   type RefreshInput,
@@ -33,6 +38,7 @@ import {
   RefreshResponseSchema,
   RefreshSchema,
 } from './auth.schemas.js';
+import type { AuthenticatedRequest } from './auth.guard.js';
 import {
   ACCESS_COOKIE_NAME,
   AuthService,
@@ -153,6 +159,19 @@ export class AuthController {
     const rawToken = body?.refreshToken ?? extractRefreshCookie(req);
     await this.authService.logout(rawToken);
     this.clearAuthCookies(req, res);
+  }
+
+  @Get('me')
+  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('lg_session')
+  @ApiOperation({ summary: 'Get the currently authenticated administrator' })
+  @ApiOkResponse({
+    description: 'Authenticated administrator profile',
+    schema: zodToOpenApiSchema(AuthUserSchema),
+  })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  me(@Req() req: AuthenticatedRequest): AuthUser {
+    return req.user;
   }
 
   private setAuthCookies(
