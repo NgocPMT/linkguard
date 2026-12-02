@@ -17,7 +17,8 @@ export const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32),
-  JWT_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
+  JWT_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
   ENCRYPTION_KEY: z
     .string()
     .regex(

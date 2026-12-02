@@ -16,7 +16,8 @@ describe('validateEnv', () => {
 
     expect(parsed.NODE_ENV).toBe('development');
     expect(parsed.PORT).toBe(3000);
-    expect(parsed.JWT_TTL_SECONDS).toBe(604800);
+    expect(parsed.JWT_TTL_SECONDS).toBe(900);
+    expect(parsed.REFRESH_TOKEN_TTL_SECONDS).toBe(604800);
     expect(parsed.TRUST_PROXY).toBe(false);
     expect(parsed.COOKIE_SECURE).toBe('auto');
     expect(parsed.PLAYWRIGHT_ENABLED).toBe(false);
@@ -28,6 +29,7 @@ describe('validateEnv', () => {
       NODE_ENV: 'production',
       PORT: '4000',
       JWT_TTL_SECONDS: '3600',
+      REFRESH_TOKEN_TTL_SECONDS: '86400',
       TRUST_PROXY: 'true',
       COOKIE_SECURE: 'true',
       CORS_ORIGIN: 'https://links.example.com',
@@ -37,6 +39,7 @@ describe('validateEnv', () => {
     expect(parsed.NODE_ENV).toBe('production');
     expect(parsed.PORT).toBe(4000);
     expect(parsed.JWT_TTL_SECONDS).toBe(3600);
+    expect(parsed.REFRESH_TOKEN_TTL_SECONDS).toBe(86400);
     expect(parsed.TRUST_PROXY).toBe(true);
     expect(parsed.COOKIE_SECURE).toBe('true');
     expect(parsed.CORS_ORIGIN).toBe('https://links.example.com');
