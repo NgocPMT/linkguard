@@ -36,3 +36,90 @@ export type HealthControllerCheckResponses = {
 };
 
 export type HealthControllerCheckResponse = HealthControllerCheckResponses[keyof HealthControllerCheckResponses];
+
+export type AuthControllerLoginData = {
+    body: {
+        email: string;
+        password: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/login';
+};
+
+export type AuthControllerLoginErrors = {
+    /**
+     * Invalid login payload
+     */
+    400: unknown;
+    /**
+     * Invalid email or password
+     */
+    401: unknown;
+};
+
+export type AuthControllerLoginResponses = {
+    /**
+     * Authenticated session with access and refresh tokens
+     */
+    200: {
+        user: {
+            id: string;
+            email: string;
+        };
+        accessToken: string;
+        refreshToken: string;
+    };
+};
+
+export type AuthControllerLoginResponse = AuthControllerLoginResponses[keyof AuthControllerLoginResponses];
+
+export type AuthControllerRefreshData = {
+    body?: {
+        refreshToken?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/refresh';
+};
+
+export type AuthControllerRefreshErrors = {
+    /**
+     * Missing, expired, revoked, or reused refresh token
+     */
+    401: unknown;
+    /**
+     * Cross-origin cookie refresh rejected
+     */
+    403: unknown;
+};
+
+export type AuthControllerRefreshResponses = {
+    /**
+     * New access and refresh tokens
+     */
+    200: {
+        accessToken: string;
+        refreshToken: string;
+    };
+};
+
+export type AuthControllerRefreshResponse = AuthControllerRefreshResponses[keyof AuthControllerRefreshResponses];
+
+export type AuthControllerLogoutData = {
+    body?: {
+        refreshToken?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
+};
+
+export type AuthControllerLogoutResponses = {
+    /**
+     * Session cleared
+     */
+    204: void;
+};
+
+export type AuthControllerLogoutResponse = AuthControllerLogoutResponses[keyof AuthControllerLogoutResponses];

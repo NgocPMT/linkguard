@@ -15,6 +15,13 @@ class ProbeController {
   getIp(@Req() req: Request): { ip: string | undefined } {
     return { ip: req.ip };
   }
+
+  @Get('cookies')
+  getCookies(@Req() req: Request): {
+    cookies: Record<string, string> | undefined;
+  } {
+    return { cookies: req.cookies as Record<string, string> | undefined };
+  }
 }
 
 const VALID_TEST_ENV = {
@@ -101,6 +108,37 @@ describe('App setup & ConfigModule wiring', () => {
         .expect(200);
 
       expect((response.body as { ip?: string }).ip).not.toBe('203.0.113.42');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('parses cookies and enables CORS with credentials when CORS_ORIGIN is set', async () => {
+    Object.assign(process.env, VALID_TEST_ENV, {
+      CORS_ORIGIN: 'https://app.example.com',
+    });
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+      controllers: [ProbeController],
+    }).compile();
+
+    const app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureHttpApp(app);
+    await app.init();
+
+    try {
+      const response = await request(app.getHttpServer())
+        .get('/api/probe/cookies')
+        .set('Cookie', 'lg_access=abc123')
+        .set('Origin', 'https://app.example.com')
+        .expect(200);
+
+      expect(response.body).toEqual({ cookies: { lg_access: 'abc123' } });
+      expect(response.headers['access-control-allow-origin']).toBe(
+        'https://app.example.com',
+      );
+      expect(response.headers['access-control-allow-credentials']).toBe('true');
     } finally {
       await app.close();
     }
