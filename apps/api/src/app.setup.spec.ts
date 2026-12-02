@@ -6,9 +6,11 @@ import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppModule } from './app.module.js';
 import { configureHttpApp } from './app.setup.js';
+import { Public } from './auth/public.decorator.js';
 import { ENV_CONFIG } from './config/app-config.module.js';
 import type { EnvConfig } from './config/env.js';
 
+@Public()
 @Controller('probe')
 class ProbeController {
   @Get('ip')

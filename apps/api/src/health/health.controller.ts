@@ -6,6 +6,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { Public } from '../auth/public.decorator.js';
 import { zodToOpenApiSchema } from '../openapi/openapi.js';
 import {
   HealthErrorResponseSchema,
@@ -18,6 +19,7 @@ import { type HealthCheckResult, HealthService } from './health.service.js';
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
+  @Public()
   @Get()
   @ApiOperation({ summary: 'Check database and Redis readiness' })
   @ApiOkResponse({

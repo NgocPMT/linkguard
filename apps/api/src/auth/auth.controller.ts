@@ -39,6 +39,7 @@ import {
   REFRESH_COOKIE_NAME,
 } from './auth.service.js';
 import { assertSameOriginForCookieRequest } from './origin-check.js';
+import { Public } from './public.decorator.js';
 
 const OptionalRefreshSchema = RefreshSchema.optional();
 
@@ -65,6 +66,7 @@ export class AuthController {
     private readonly authService: AuthService,
   ) {}
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate administrator credentials' })
@@ -85,6 +87,7 @@ export class AuthController {
     return result;
   }
 
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate refresh token and issue new access token' })
@@ -133,6 +136,7 @@ export class AuthController {
     }
   }
 
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Revoke refresh token and clear session cookies' })
