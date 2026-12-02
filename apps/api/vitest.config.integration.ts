@@ -6,6 +6,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['test/integration/**/*.spec.ts'],
+    fileParallelism: false,
     testTimeout: 30000,
     hookTimeout: 30000,
   },
