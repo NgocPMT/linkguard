@@ -100,6 +100,19 @@ describe('AuthController', () => {
     app = moduleRef.createNestApplication<NestExpressApplication>();
     app.setGlobalPrefix('api');
     app.use(cookieParser());
+    app.use(
+      (
+        req: { user?: { id: string; email: string } },
+        _res: unknown,
+        next: () => void,
+      ) => {
+        req.user = {
+          id: '01950000-0000-7000-8000-000000000001',
+          email: 'admin@example.com',
+        };
+        next();
+      },
+    );
     app.useGlobalPipes(new AppValidationPipe());
     app.useGlobalFilters(new HttpErrorFilter());
     await app.init();
@@ -331,6 +344,19 @@ describe('AuthController', () => {
     it('returns 204 and clears cookies even when no token or cookie is present', async () => {
       await request(app.getHttpServer()).post('/api/auth/logout').expect(204);
       expect(logoutMock).toHaveBeenCalledWith(undefined);
+    });
+  });
+
+  describe('GET /api/auth/me', () => {
+    it('returns 200 with the authenticated user id and email', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/auth/me')
+        .expect(200);
+
+      expect(response.body).toEqual({
+        id: '01950000-0000-7000-8000-000000000001',
+        email: 'admin@example.com',
+      });
     });
   });
 });

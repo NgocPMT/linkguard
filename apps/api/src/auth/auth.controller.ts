@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Inject,
@@ -11,7 +12,9 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiBody,
+  ApiCookieAuth,
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
@@ -26,6 +29,8 @@ import { zodToOpenApiSchema } from '../openapi/openapi.js';
 import {
   type AuthTokensResponse,
   AuthTokensResponseSchema,
+  type AuthUser,
+  AuthUserSchema,
   type LoginInput,
   LoginSchema,
   type RefreshInput,
@@ -33,12 +38,14 @@ import {
   RefreshResponseSchema,
   RefreshSchema,
 } from './auth.schemas.js';
+import type { AuthenticatedRequest } from './auth.guard.js';
 import {
   ACCESS_COOKIE_NAME,
   AuthService,
   REFRESH_COOKIE_NAME,
 } from './auth.service.js';
 import { assertSameOriginForCookieRequest } from './origin-check.js';
+import { Public } from './public.decorator.js';
 
 const OptionalRefreshSchema = RefreshSchema.optional();
 
@@ -65,6 +72,7 @@ export class AuthController {
     private readonly authService: AuthService,
   ) {}
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate administrator credentials' })
@@ -85,6 +93,7 @@ export class AuthController {
     return result;
   }
 
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate refresh token and issue new access token' })
@@ -133,6 +142,7 @@ export class AuthController {
     }
   }
 
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Revoke refresh token and clear session cookies' })
@@ -149,6 +159,19 @@ export class AuthController {
     const rawToken = body?.refreshToken ?? extractRefreshCookie(req);
     await this.authService.logout(rawToken);
     this.clearAuthCookies(req, res);
+  }
+
+  @Get('me')
+  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('lg_session')
+  @ApiOperation({ summary: 'Get the currently authenticated administrator' })
+  @ApiOkResponse({
+    description: 'Authenticated administrator profile',
+    schema: zodToOpenApiSchema(AuthUserSchema),
+  })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  me(@Req() req: AuthenticatedRequest): AuthUser {
+    return req.user;
   }
 
   private setAuthCookies(
