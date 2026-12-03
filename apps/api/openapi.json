@@ -132,6 +132,9 @@
           },
           "401": {
             "description": "Invalid email or password"
+          },
+          "429": {
+            "description": "Too many login attempts"
           }
         },
         "summary": "Authenticate administrator credentials",

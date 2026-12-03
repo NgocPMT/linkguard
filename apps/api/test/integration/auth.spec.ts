@@ -158,4 +158,60 @@ describe('Auth HTTP Integration', () => {
       .send({ refreshToken: secondRefresh })
       .expect(401);
   });
+
+  it('rate-limits POST /api/auth/login to 5 requests per 60s per IP and respects TRUST_PROXY', async () => {
+    await app.close();
+    process.env.TRUST_PROXY = 'true';
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureHttpApp(app);
+    await app.init();
+
+    for (let i = 0; i < 5; i += 1) {
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', '198.51.100.10')
+        .send({
+          email: 'admin@linkguard.local',
+          password: 'wrong-password-123',
+        })
+        .expect(401);
+    }
+
+    const throttled = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set('X-Forwarded-For', '198.51.100.10')
+      .send({
+        email: 'admin@linkguard.local',
+        password: 'correct-horse-battery-staple',
+      })
+      .expect(429);
+
+    expect(throttled.body).toMatchObject({
+      statusCode: 429,
+      code: 'RATE_LIMITED',
+      path: '/api/auth/login',
+    });
+
+    // Different client IP via X-Forwarded-For is not rate-limited
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set('X-Forwarded-For', '198.51.100.20')
+      .send({
+        email: 'admin@linkguard.local',
+        password: 'correct-horse-battery-staple',
+      })
+      .expect(200);
+
+    // Non-login endpoints are not throttled by login's guard
+    for (let i = 0; i < 6; i += 1) {
+      await request(app.getHttpServer())
+        .get('/api/health')
+        .set('X-Forwarded-For', '198.51.100.10')
+        .expect(200);
+    }
+  });
 });

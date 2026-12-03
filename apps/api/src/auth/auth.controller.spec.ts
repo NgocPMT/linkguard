@@ -1,6 +1,7 @@
 import { UnauthorizedException } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +91,7 @@ describe('AuthController', () => {
     };
 
     const moduleRef = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 5 }])],
       controllers: [AuthController],
       providers: [
         { provide: ENV_CONFIG, useValue: makeConfig() },
@@ -195,6 +197,36 @@ describe('AuthController', () => {
             cookie.includes('Path=/api/auth'),
         ),
       ).toBe(true);
+    });
+
+    it('returns 429 RATE_LIMITED on the 6th login request from the same IP', async () => {
+      loginMock.mockRejectedValue(
+        new UnauthorizedException('Invalid email or password'),
+      );
+
+      for (let i = 0; i < 5; i += 1) {
+        await request(app.getHttpServer())
+          .post('/api/auth/login')
+          .send({
+            email: 'admin@example.com',
+            password: 'wrong-password-123',
+          })
+          .expect(401);
+      }
+
+      const throttled = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({
+          email: 'admin@example.com',
+          password: 'wrong-password-123',
+        })
+        .expect(429);
+
+      expect(throttled.body).toMatchObject({
+        statusCode: 429,
+        code: 'RATE_LIMITED',
+        path: '/api/auth/login',
+      });
     });
   });
 

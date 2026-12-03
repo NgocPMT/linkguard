@@ -56,6 +56,10 @@ export type AuthControllerLoginErrors = {
      * Invalid email or password
      */
     401: unknown;
+    /**
+     * Too many login attempts
+     */
+    429: unknown;
 };
 
 export type AuthControllerLoginResponses = {
