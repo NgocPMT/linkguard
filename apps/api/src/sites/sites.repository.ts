@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { desc, eq } from 'drizzle-orm';
 import type { LinkGuardDb } from '../db/index.js';
-import { sites } from '../db/schema.js';
+import { siteChannels, sites } from '../db/schema.js';
 
 export type SiteRecord = typeof sites.$inferSelect;
 export type CreateSiteRecord = typeof sites.$inferInsert;
@@ -56,5 +56,24 @@ export class SitesRepository {
       .where(eq(sites.id, id))
       .returning();
     return site ?? null;
+  }
+
+  async findChannelIdsBySiteId(siteId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ channelId: siteChannels.channelId })
+      .from(siteChannels)
+      .where(eq(siteChannels.siteId, siteId));
+    return rows.map((row) => row.channelId);
+  }
+
+  async replaceChannels(siteId: string, channelIds: string[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.delete(siteChannels).where(eq(siteChannels.siteId, siteId));
+      if (channelIds.length > 0) {
+        await tx
+          .insert(siteChannels)
+          .values(channelIds.map((channelId) => ({ siteId, channelId })));
+      }
+    });
   }
 }
