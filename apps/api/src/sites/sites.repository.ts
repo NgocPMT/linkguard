@@ -6,6 +6,9 @@ import { sites } from '../db/schema.js';
 
 export type SiteRecord = typeof sites.$inferSelect;
 export type CreateSiteRecord = typeof sites.$inferInsert;
+export type UpdateSiteRecord = Partial<
+  Omit<CreateSiteRecord, 'id' | 'createdAt' | 'updatedAt'>
+>;
 
 @Injectable()
 export class SitesRepository {
@@ -29,6 +32,29 @@ export class SitesRepository {
       .from(sites)
       .where(eq(sites.id, id))
       .limit(1);
+    return site ?? null;
+  }
+
+  async update(
+    id: string,
+    input: UpdateSiteRecord,
+  ): Promise<SiteRecord | null> {
+    const [site] = await this.db
+      .update(sites)
+      .set({
+        ...input,
+        updatedAt: new Date(),
+      })
+      .where(eq(sites.id, id))
+      .returning();
+    return site ?? null;
+  }
+
+  async delete(id: string): Promise<SiteRecord | null> {
+    const [site] = await this.db
+      .delete(sites)
+      .where(eq(sites.id, id))
+      .returning();
     return site ?? null;
   }
 }

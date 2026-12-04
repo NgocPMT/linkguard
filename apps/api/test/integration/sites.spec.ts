@@ -101,6 +101,49 @@ describe('SitesRepository Integration', () => {
     const missing = await repo.findById('00000000-0000-4000-8000-000000000000');
     expect(missing).toBeNull();
   });
+
+  it('updates partial fields and refreshes updatedAt, or returns null when missing', async () => {
+    const created = await repo.create({
+      name: 'Original Name',
+      startUrl: 'https://orig.example.com/',
+      cronExpression: '0 1 * * *',
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const updated = await repo.update(created.id, {
+      name: 'Updated Name',
+      cronExpression: null,
+      maxDepth: 6,
+    });
+
+    expect(updated).not.toBeNull();
+    expect(updated?.name).toBe('Updated Name');
+    expect(updated?.startUrl).toBe('https://orig.example.com/');
+    expect(updated?.cronExpression).toBeNull();
+    expect(updated?.maxDepth).toBe(6);
+    expect(updated?.updatedAt.getTime()).toBeGreaterThan(
+      created.updatedAt.getTime(),
+    );
+
+    const missing = await repo.update('00000000-0000-4000-8000-000000000000', {
+      name: 'Ghost',
+    });
+    expect(missing).toBeNull();
+  });
+
+  it('deletes a site by id or returns null when missing', async () => {
+    const created = await repo.create({
+      name: 'Delete Target',
+      startUrl: 'https://delete.example.com/',
+    });
+
+    const deleted = await repo.delete(created.id);
+    expect(deleted?.id).toBe(created.id);
+    await expect(repo.findById(created.id)).resolves.toBeNull();
+
+    const missing = await repo.delete('00000000-0000-4000-8000-000000000000');
+    expect(missing).toBeNull();
+  });
 });
 
 describe('Sites HTTP Integration (Create & Get)', () => {
