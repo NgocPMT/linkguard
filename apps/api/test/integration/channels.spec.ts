@@ -1,14 +1,29 @@
 import path from 'node:path';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import { AppModule } from '../../src/app.module.js';
+import { configureHttpApp } from '../../src/app.setup.js';
 import { ChannelsRepository } from '../../src/channels/channels.repository.js';
 import * as schema from '../../src/db/schema.js';
 
 const databaseUrl =
   process.env.DATABASE_URL ??
   'postgresql://linkguard:linkguard_dev_password@localhost:5432/linkguard';
+const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
 
 describe('ChannelsRepository Integration', () => {
   let pool: Pool;
@@ -85,5 +100,139 @@ describe('ChannelsRepository Integration', () => {
     expect(await repo.delete(created.id)).toBe(true);
     expect(await repo.delete(created.id)).toBe(false);
     expect(await repo.findById(created.id)).toBeNull();
+  });
+});
+
+describe('Channels HTTP Integration', () => {
+  let pool: Pool;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
+  let app: NestExpressApplication | undefined;
+  const originalEnv = { ...process.env };
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: databaseUrl });
+    db = drizzle(pool, { schema });
+    await migrate(db, {
+      migrationsFolder: path.resolve(import.meta.dirname, '../../drizzle'),
+    });
+  });
+
+  beforeEach(async () => {
+    await db.delete(schema.notificationChannels);
+    await db.delete(schema.refreshTokens);
+    await db.delete(schema.users);
+
+    process.env.NODE_ENV = 'test';
+    process.env.PORT = '4107';
+    process.env.DATABASE_URL = databaseUrl;
+    process.env.REDIS_URL = redisUrl;
+    process.env.JWT_SECRET = 'integration-test-jwt-secret-32-chars!!';
+    process.env.ENCRYPTION_KEY = '0123456789abcdef'.repeat(4);
+    process.env.ADMIN_EMAIL = 'admin@linkguard.local';
+    process.env.ADMIN_PASSWORD = 'correct-horse-battery-staple';
+    process.env.PLAYWRIGHT_ENABLED = 'false';
+    delete process.env.LINKGUARD_SKIP_BOOTSTRAP;
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureHttpApp(app);
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+  });
+
+  afterAll(async () => {
+    for (const key of Object.keys(process.env)) {
+      if (!(key in originalEnv)) {
+        delete process.env[key];
+      }
+    }
+    Object.assign(process.env, originalEnv);
+    await pool.end();
+  });
+
+  it('requires auth, encrypts secrets in postgres, masks responses, and supports CRUD', async () => {
+    if (!app) {
+      throw new Error('App not initialized');
+    }
+
+    await request(app.getHttpServer()).get('/api/channels').expect(401);
+
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({
+        email: 'admin@linkguard.local',
+        password: 'correct-horse-battery-staple',
+      })
+      .expect(200);
+    const { accessToken } = loginRes.body as { accessToken: string };
+
+    const createRes = await request(app.getHttpServer())
+      .post('/api/channels')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Ops Telegram',
+        type: 'telegram',
+        config: {
+          botToken: '123456789:ABC-DEF-SECRET-9876',
+          chatId: '-100555555',
+        },
+      })
+      .expect(201);
+
+    const created = createRes.body as {
+      id: string;
+      name: string;
+      config: { botToken: string; chatId: string };
+    };
+    expect(created.config).toEqual({
+      botToken: '****9876',
+      chatId: '-100555555',
+    });
+
+    const [dbRow] = await db
+      .select()
+      .from(schema.notificationChannels)
+      .where(eq(schema.notificationChannels.id, created.id));
+    expect(dbRow?.encryptedConfig).toBeDefined();
+    expect(dbRow?.encryptedConfig).not.toContain('ABC-DEF-SECRET-9876');
+    expect(dbRow?.encryptedConfig.split(':')).toHaveLength(3);
+
+    const listRes = await request(app.getHttpServer())
+      .get('/api/channels')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    expect(listRes.body).toEqual({ items: [created] });
+
+    const patchRes = await request(app.getHttpServer())
+      .patch(`/api/channels/${created.id}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Ops Telegram Updated',
+        isEnabled: false,
+      })
+      .expect(200);
+    expect(patchRes.body.name).toBe('Ops Telegram Updated');
+    expect(patchRes.body.isEnabled).toBe(false);
+    expect(patchRes.body.config).toEqual({
+      botToken: '****9876',
+      chatId: '-100555555',
+    });
+
+    await request(app.getHttpServer())
+      .delete(`/api/channels/${created.id}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(204);
+
+    await request(app.getHttpServer())
+      .delete(`/api/channels/${created.id}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(404);
   });
 });
