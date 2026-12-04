@@ -37,16 +37,8 @@ export const TimezoneSchema = z
 export const StartUrlSchema = z
   .string()
   .trim()
-  .transform((value, ctx) => {
-    const normalized = normalizeUrl(value);
-    if (!normalized) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'startUrl must be a valid http or https URL',
-      });
-      return z.NEVER;
-    }
-    return normalized;
+  .refine((value) => normalizeUrl(value) !== null, {
+    message: 'startUrl must be a valid http or https URL',
   });
 
 export const CreateSiteSchema = z.object({

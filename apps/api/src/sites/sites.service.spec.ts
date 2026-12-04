@@ -46,7 +46,7 @@ function makeSiteRecord(overrides: Partial<SiteRecord> = {}): SiteRecord {
 }
 
 describe('CreateSiteSchema', () => {
-  it('normalizes startUrl and validates cron and timezone', () => {
+  it('validates valid url, cron, and timezone', () => {
     const parsed = CreateSiteSchema.parse({
       name: '  Example Docs  ',
       startUrl: 'https://docs.example.com/guide?utm_source=x&page=2#intro',
@@ -55,7 +55,9 @@ describe('CreateSiteSchema', () => {
     });
 
     expect(parsed.name).toBe('Example Docs');
-    expect(parsed.startUrl).toBe('https://docs.example.com/guide?page=2');
+    expect(parsed.startUrl).toBe(
+      'https://docs.example.com/guide?utm_source=x&page=2#intro',
+    );
     expect(parsed.cronExpression).toBe('0 */6 * * *');
     expect(parsed.timezone).toBe('America/New_York');
   });
@@ -117,7 +119,7 @@ describe('SitesService', () => {
 
     const created = await service.create({
       name: 'Docs Site',
-      startUrl: 'https://docs.example.com/',
+      startUrl: 'https://docs.example.com/?utm_source=newsletter#top',
       fetcherType: 'http',
       cronExpression: null,
       timezone: 'UTC',
@@ -130,7 +132,11 @@ describe('SitesService', () => {
       isActive: true,
     });
 
-    expect(createMock).toHaveBeenCalledOnce();
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startUrl: 'https://docs.example.com/',
+      }),
+    );
     expect(created).toEqual({
       ...record,
       createdAt: '2026-01-01T00:00:00.000Z',

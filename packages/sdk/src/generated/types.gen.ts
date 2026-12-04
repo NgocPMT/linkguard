@@ -153,3 +153,149 @@ export type AuthControllerMeResponses = {
 };
 
 export type AuthControllerMeResponse = AuthControllerMeResponses[keyof AuthControllerMeResponses];
+
+export type SitesControllerFindAllData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/sites';
+};
+
+export type SitesControllerFindAllErrors = {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+};
+
+export type SitesControllerFindAllResponses = {
+    /**
+     * List of monitored sites
+     */
+    200: {
+        items: Array<{
+            id: string;
+            name: string;
+            startUrl: string;
+            fetcherType: 'http' | 'playwright';
+            cronExpression: string | null;
+            timezone: string;
+            maxDepth: number;
+            maxPages: number;
+            concurrency: number;
+            requestTimeoutMs: number;
+            respectRobotsTxt: boolean;
+            retentionCount: number;
+            isActive: boolean;
+            createdAt: string;
+            updatedAt: string;
+        }>;
+    };
+};
+
+export type SitesControllerFindAllResponse = SitesControllerFindAllResponses[keyof SitesControllerFindAllResponses];
+
+export type SitesControllerCreateData = {
+    body: {
+        name: string;
+        startUrl: string;
+        fetcherType?: 'http' | 'playwright';
+        cronExpression?: string | null;
+        timezone?: string;
+        maxDepth?: number;
+        maxPages?: number;
+        concurrency?: number;
+        requestTimeoutMs?: number;
+        respectRobotsTxt?: boolean;
+        retentionCount?: number;
+        isActive?: boolean;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/sites';
+};
+
+export type SitesControllerCreateErrors = {
+    /**
+     * Invalid site configuration
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+};
+
+export type SitesControllerCreateResponses = {
+    /**
+     * Monitored site created
+     */
+    201: {
+        id: string;
+        name: string;
+        startUrl: string;
+        fetcherType: 'http' | 'playwright';
+        cronExpression: string | null;
+        timezone: string;
+        maxDepth: number;
+        maxPages: number;
+        concurrency: number;
+        requestTimeoutMs: number;
+        respectRobotsTxt: boolean;
+        retentionCount: number;
+        isActive: boolean;
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type SitesControllerCreateResponse = SitesControllerCreateResponses[keyof SitesControllerCreateResponses];
+
+export type SitesControllerFindOneData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/sites/{id}';
+};
+
+export type SitesControllerFindOneErrors = {
+    /**
+     * Invalid site ID format
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Site not found
+     */
+    404: unknown;
+};
+
+export type SitesControllerFindOneResponses = {
+    /**
+     * Monitored site details
+     */
+    200: {
+        id: string;
+        name: string;
+        startUrl: string;
+        fetcherType: 'http' | 'playwright';
+        cronExpression: string | null;
+        timezone: string;
+        maxDepth: number;
+        maxPages: number;
+        concurrency: number;
+        requestTimeoutMs: number;
+        respectRobotsTxt: boolean;
+        retentionCount: number;
+        isActive: boolean;
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type SitesControllerFindOneResponse = SitesControllerFindOneResponses[keyof SitesControllerFindOneResponses];

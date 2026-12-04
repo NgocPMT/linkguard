@@ -1,3 +1,4 @@
+import { normalizeUrl } from '@linkguard/shared';
 import {
   BadRequestException,
   Inject,
@@ -47,7 +48,18 @@ export class SitesService {
       );
     }
 
-    const created = await this.sitesRepository.create(input);
+    const normalizedUrl = normalizeUrl(input.startUrl);
+    if (!normalizedUrl) {
+      throw new BadRequestException(
+        'startUrl must be a valid http or https URL',
+      );
+    }
+
+    const created = await this.sitesRepository.create({
+      ...input,
+      name: input.name.trim(),
+      startUrl: normalizedUrl,
+    });
     return toSiteResponse(created);
   }
 
