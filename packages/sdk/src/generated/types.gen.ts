@@ -394,3 +394,219 @@ export type SitesControllerUpdateResponses = {
 };
 
 export type SitesControllerUpdateResponse = SitesControllerUpdateResponses[keyof SitesControllerUpdateResponses];
+
+export type ChannelsControllerFindAllData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/channels';
+};
+
+export type ChannelsControllerFindAllErrors = {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+};
+
+export type ChannelsControllerFindAllResponses = {
+    /**
+     * List of notification channels
+     */
+    200: {
+        items: Array<{
+            id: string;
+            name: string;
+            type: 'discord' | 'slack' | 'telegram' | 'webhook';
+            isEnabled: boolean;
+            config: {
+                webhookUrl: string;
+            } | {
+                webhookUrl: string;
+            } | {
+                botToken: string;
+                chatId: string;
+            } | {
+                url: string;
+                secret: string | null;
+            };
+            createdAt: string;
+            updatedAt: string;
+        }>;
+    };
+};
+
+export type ChannelsControllerFindAllResponse = ChannelsControllerFindAllResponses[keyof ChannelsControllerFindAllResponses];
+
+export type ChannelsControllerCreateData = {
+    body: {
+        name: string;
+        type: 'discord';
+        isEnabled?: boolean;
+        config: {
+            webhookUrl: string;
+        };
+    } | {
+        name: string;
+        type: 'slack';
+        isEnabled?: boolean;
+        config: {
+            webhookUrl: string;
+        };
+    } | {
+        name: string;
+        type: 'telegram';
+        isEnabled?: boolean;
+        config: {
+            botToken: string;
+            chatId: string;
+        };
+    } | {
+        name: string;
+        type: 'webhook';
+        isEnabled?: boolean;
+        config: {
+            url: string;
+            secret?: string;
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/api/channels';
+};
+
+export type ChannelsControllerCreateErrors = {
+    /**
+     * Invalid channel configuration
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+};
+
+export type ChannelsControllerCreateResponses = {
+    /**
+     * Notification channel created (secrets masked)
+     */
+    201: {
+        id: string;
+        name: string;
+        type: 'discord' | 'slack' | 'telegram' | 'webhook';
+        isEnabled: boolean;
+        config: {
+            webhookUrl: string;
+        } | {
+            webhookUrl: string;
+        } | {
+            botToken: string;
+            chatId: string;
+        } | {
+            url: string;
+            secret: string | null;
+        };
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type ChannelsControllerCreateResponse = ChannelsControllerCreateResponses[keyof ChannelsControllerCreateResponses];
+
+export type ChannelsControllerDeleteData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/channels/{id}';
+};
+
+export type ChannelsControllerDeleteErrors = {
+    /**
+     * Invalid channel ID format
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Notification channel not found
+     */
+    404: unknown;
+};
+
+export type ChannelsControllerDeleteResponses = {
+    /**
+     * Notification channel deleted
+     */
+    204: void;
+};
+
+export type ChannelsControllerDeleteResponse = ChannelsControllerDeleteResponses[keyof ChannelsControllerDeleteResponses];
+
+export type ChannelsControllerUpdateData = {
+    body: {
+        name?: string;
+        isEnabled?: boolean;
+        config?: {
+            webhookUrl: string;
+        } | {
+            webhookUrl: string;
+        } | {
+            botToken: string;
+            chatId: string;
+        } | {
+            url: string;
+            secret?: string;
+        };
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/channels/{id}';
+};
+
+export type ChannelsControllerUpdateErrors = {
+    /**
+     * Invalid channel ID or configuration
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Notification channel not found
+     */
+    404: unknown;
+};
+
+export type ChannelsControllerUpdateResponses = {
+    /**
+     * Notification channel updated (secrets masked)
+     */
+    200: {
+        id: string;
+        name: string;
+        type: 'discord' | 'slack' | 'telegram' | 'webhook';
+        isEnabled: boolean;
+        config: {
+            webhookUrl: string;
+        } | {
+            webhookUrl: string;
+        } | {
+            botToken: string;
+            chatId: string;
+        } | {
+            url: string;
+            secret: string | null;
+        };
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type ChannelsControllerUpdateResponse = ChannelsControllerUpdateResponses[keyof ChannelsControllerUpdateResponses];
