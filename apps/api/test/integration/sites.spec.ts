@@ -249,4 +249,62 @@ describe('Sites HTTP Integration (Create & Get)', () => {
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(404);
   });
+
+  it('supports PATCH and DELETE round-trip and enforces cookie origin check on mutations', async () => {
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({
+        email: 'admin@linkguard.local',
+        password: 'correct-horse-battery-staple',
+      })
+      .expect(200);
+    const { accessToken } = loginRes.body as { accessToken: string };
+
+    const createRes = await request(app.getHttpServer())
+      .post('/api/sites')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Patch Target',
+        startUrl: 'https://patch.example.com/',
+        cronExpression: '0 4 * * *',
+      })
+      .expect(201);
+    const created = createRes.body as { id: string };
+
+    // Cross-origin cookie-authenticated PATCH is rejected with 403 FORBIDDEN
+    await request(app.getHttpServer())
+      .patch(`/api/sites/${created.id}`)
+      .set('Cookie', `lg_access=${accessToken}`)
+      .set('Origin', 'https://evil.example.com')
+      .send({ name: 'Hijacked' })
+      .expect(403);
+
+    // Partial PATCH updates name, normalizes URL, and clears cronExpression
+    const patchRes = await request(app.getHttpServer())
+      .patch(`/api/sites/${created.id}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Patched Site',
+        startUrl: 'https://patch.example.com/v2?utm_medium=web#sec',
+        cronExpression: null,
+      })
+      .expect(200);
+    expect(patchRes.body).toMatchObject({
+      id: created.id,
+      name: 'Patched Site',
+      startUrl: 'https://patch.example.com/v2',
+      cronExpression: null,
+    });
+
+    // DELETE removes site and subsequent GET returns 404
+    await request(app.getHttpServer())
+      .delete(`/api/sites/${created.id}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(204);
+
+    await request(app.getHttpServer())
+      .get(`/api/sites/${created.id}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(404);
+  });
 });

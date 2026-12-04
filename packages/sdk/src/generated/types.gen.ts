@@ -251,6 +251,39 @@ export type SitesControllerCreateResponses = {
 
 export type SitesControllerCreateResponse = SitesControllerCreateResponses[keyof SitesControllerCreateResponses];
 
+export type SitesControllerRemoveData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/sites/{id}';
+};
+
+export type SitesControllerRemoveErrors = {
+    /**
+     * Invalid site ID format
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Site not found
+     */
+    404: unknown;
+};
+
+export type SitesControllerRemoveResponses = {
+    /**
+     * Monitored site deleted
+     */
+    204: void;
+};
+
+export type SitesControllerRemoveResponse = SitesControllerRemoveResponses[keyof SitesControllerRemoveResponses];
+
 export type SitesControllerFindOneData = {
     body?: never;
     path: {
@@ -299,3 +332,65 @@ export type SitesControllerFindOneResponses = {
 };
 
 export type SitesControllerFindOneResponse = SitesControllerFindOneResponses[keyof SitesControllerFindOneResponses];
+
+export type SitesControllerUpdateData = {
+    body: {
+        name?: string;
+        startUrl?: string;
+        fetcherType?: 'http' | 'playwright';
+        cronExpression?: string | null;
+        timezone?: string;
+        maxDepth?: number;
+        maxPages?: number;
+        concurrency?: number;
+        requestTimeoutMs?: number;
+        respectRobotsTxt?: boolean;
+        retentionCount?: number;
+        isActive?: boolean;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/sites/{id}';
+};
+
+export type SitesControllerUpdateErrors = {
+    /**
+     * Invalid site ID or update payload
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Site not found
+     */
+    404: unknown;
+};
+
+export type SitesControllerUpdateResponses = {
+    /**
+     * Updated monitored site
+     */
+    200: {
+        id: string;
+        name: string;
+        startUrl: string;
+        fetcherType: 'http' | 'playwright';
+        cronExpression: string | null;
+        timezone: string;
+        maxDepth: number;
+        maxPages: number;
+        concurrency: number;
+        requestTimeoutMs: number;
+        respectRobotsTxt: boolean;
+        retentionCount: number;
+        isActive: boolean;
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type SitesControllerUpdateResponse = SitesControllerUpdateResponses[keyof SitesControllerUpdateResponses];

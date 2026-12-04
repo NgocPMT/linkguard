@@ -1,10 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
 } from '@nestjs/common';
 import {
@@ -13,6 +15,7 @@ import {
   ApiBody,
   ApiCookieAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -29,6 +32,8 @@ import {
   SiteListResponseSchema,
   type SiteResponse,
   SiteResponseSchema,
+  type UpdateSiteInput,
+  UpdateSiteSchema,
 } from './sites.schemas.js';
 import { SitesService } from './sites.service.js';
 
@@ -82,5 +87,37 @@ export class SitesController {
     @Param('id', { schema: SiteUuidSchema }) id: string,
   ): Promise<SiteResponse> {
     return this.sitesService.findById(id);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Update a monitored site' })
+  @ApiParam({ name: 'id', format: 'uuid', type: 'string' })
+  @ApiBody({ schema: zodToOpenApiSchema(UpdateSiteSchema) })
+  @ApiOkResponse({
+    description: 'Updated monitored site',
+    schema: zodToOpenApiSchema(SiteResponseSchema),
+  })
+  @ApiBadRequestResponse({ description: 'Invalid site ID or update payload' })
+  @ApiNotFoundResponse({ description: 'Site not found' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  async update(
+    @Param('id', { schema: SiteUuidSchema }) id: string,
+    @Body({ schema: UpdateSiteSchema }) body: UpdateSiteInput,
+  ): Promise<SiteResponse> {
+    return this.sitesService.update(id, body);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a monitored site' })
+  @ApiParam({ name: 'id', format: 'uuid', type: 'string' })
+  @ApiNoContentResponse({ description: 'Monitored site deleted' })
+  @ApiBadRequestResponse({ description: 'Invalid site ID format' })
+  @ApiNotFoundResponse({ description: 'Site not found' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  async remove(
+    @Param('id', { schema: SiteUuidSchema }) id: string,
+  ): Promise<void> {
+    return this.sitesService.delete(id);
   }
 }
