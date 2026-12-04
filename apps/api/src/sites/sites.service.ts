@@ -5,11 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ChannelsRepository } from '../channels/channels.repository.js';
 import { ENV_CONFIG } from '../config/app-config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { type SiteRecord, SitesRepository } from './sites.repository.js';
 import type {
   CreateSiteInput,
+  SiteChannelsResponse,
   SiteListResponse,
   SiteResponse,
   UpdateSiteInput,
@@ -40,6 +42,7 @@ export class SitesService {
   constructor(
     @Inject(ENV_CONFIG) private readonly config: EnvConfig,
     private readonly sitesRepository: SitesRepository,
+    private readonly channelsRepository: ChannelsRepository,
   ) {}
 
   async create(input: CreateSiteInput): Promise<SiteResponse> {
@@ -91,6 +94,35 @@ export class SitesService {
     if (!deleted) {
       throw new NotFoundException(`Site ${id} not found`);
     }
+  }
+
+  async replaceChannels(
+    siteId: string,
+    channelIds: string[],
+  ): Promise<SiteChannelsResponse> {
+    const site = await this.sitesRepository.findById(siteId);
+    if (!site) {
+      throw new NotFoundException(`Site ${siteId} not found`);
+    }
+
+    const uniqueChannelIds = [...new Set(channelIds)];
+    if (uniqueChannelIds.length > 0) {
+      const existingIds =
+        await this.channelsRepository.findExistingIds(uniqueChannelIds);
+      if (existingIds.length !== uniqueChannelIds.length) {
+        const existingSet = new Set(existingIds);
+        const missing = uniqueChannelIds.filter((id) => !existingSet.has(id));
+        throw new BadRequestException(
+          `Unknown notification channel IDs: ${missing.join(', ')}`,
+        );
+      }
+    }
+
+    await this.sitesRepository.replaceChannels(siteId, uniqueChannelIds);
+    return {
+      siteId,
+      channelIds: uniqueChannelIds,
+    };
   }
 
   private assertFetcherEnabled(fetcherType: 'http' | 'playwright'): void {

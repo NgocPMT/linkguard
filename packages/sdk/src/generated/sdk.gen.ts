@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, ChannelsControllerCreateData, ChannelsControllerCreateErrors, ChannelsControllerCreateResponses, ChannelsControllerDeleteData, ChannelsControllerDeleteErrors, ChannelsControllerDeleteResponses, ChannelsControllerFindAllData, ChannelsControllerFindAllErrors, ChannelsControllerFindAllResponses, ChannelsControllerUpdateData, ChannelsControllerUpdateErrors, ChannelsControllerUpdateResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
+import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, ChannelsControllerCreateData, ChannelsControllerCreateErrors, ChannelsControllerCreateResponses, ChannelsControllerDeleteData, ChannelsControllerDeleteErrors, ChannelsControllerDeleteResponses, ChannelsControllerFindAllData, ChannelsControllerFindAllErrors, ChannelsControllerFindAllResponses, ChannelsControllerUpdateData, ChannelsControllerUpdateErrors, ChannelsControllerUpdateResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerReplaceChannelsData, SitesControllerReplaceChannelsErrors, SitesControllerReplaceChannelsResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -138,6 +138,23 @@ export const sitesControllerUpdate = <ThrowOnError extends boolean = false>(opti
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/sites/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Replace subscribed notification channels for a site
+ */
+export const sitesControllerReplaceChannels = <ThrowOnError extends boolean = false>(options: Options<SitesControllerReplaceChannelsData, ThrowOnError>): RequestResult<SitesControllerReplaceChannelsResponses, SitesControllerReplaceChannelsErrors, ThrowOnError> => (options.client ?? client).put<SitesControllerReplaceChannelsResponses, SitesControllerReplaceChannelsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/sites/{id}/channels',
     ...options,
     headers: {
         'Content-Type': 'application/json',

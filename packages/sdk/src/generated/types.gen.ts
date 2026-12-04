@@ -395,6 +395,44 @@ export type SitesControllerUpdateResponses = {
 
 export type SitesControllerUpdateResponse = SitesControllerUpdateResponses[keyof SitesControllerUpdateResponses];
 
+export type SitesControllerReplaceChannelsData = {
+    body: {
+        channelIds: Array<string>;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/sites/{id}/channels';
+};
+
+export type SitesControllerReplaceChannelsErrors = {
+    /**
+     * Invalid site ID or unknown notification channel ID
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Site not found
+     */
+    404: unknown;
+};
+
+export type SitesControllerReplaceChannelsResponses = {
+    /**
+     * Updated site channel subscriptions
+     */
+    200: {
+        siteId: string;
+        channelIds: Array<string>;
+    };
+};
+
+export type SitesControllerReplaceChannelsResponse = SitesControllerReplaceChannelsResponses[keyof SitesControllerReplaceChannelsResponses];
+
 export type ChannelsControllerFindAllData = {
     body?: never;
     path?: never;

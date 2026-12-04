@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -27,6 +28,10 @@ import { zodToOpenApiSchema } from '../openapi/openapi.js';
 import {
   type CreateSiteInput,
   CreateSiteSchema,
+  type ReplaceSiteChannelsInput,
+  ReplaceSiteChannelsSchema,
+  type SiteChannelsResponse,
+  SiteChannelsResponseSchema,
   SiteIdParamSchema,
   type SiteListResponse,
   SiteListResponseSchema,
@@ -119,5 +124,28 @@ export class SitesController {
     @Param('id', { schema: SiteUuidSchema }) id: string,
   ): Promise<void> {
     return this.sitesService.delete(id);
+  }
+
+  @Put(':id/channels')
+  @ApiOperation({
+    summary: 'Replace subscribed notification channels for a site',
+  })
+  @ApiParam({ name: 'id', format: 'uuid', type: 'string' })
+  @ApiBody({ schema: zodToOpenApiSchema(ReplaceSiteChannelsSchema) })
+  @ApiOkResponse({
+    description: 'Updated site channel subscriptions',
+    schema: zodToOpenApiSchema(SiteChannelsResponseSchema),
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid site ID or unknown notification channel ID',
+  })
+  @ApiNotFoundResponse({ description: 'Site not found' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  async replaceChannels(
+    @Param('id', { schema: SiteUuidSchema }) id: string,
+    @Body({ schema: ReplaceSiteChannelsSchema })
+    body: ReplaceSiteChannelsInput,
+  ): Promise<SiteChannelsResponse> {
+    return this.sitesService.replaceChannels(id, body.channelIds);
   }
 }

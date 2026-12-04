@@ -37,6 +37,9 @@ describe('SitesController', () => {
   let findByIdMock: ReturnType<typeof vi.fn<SitesService['findById']>>;
   let updateMock: ReturnType<typeof vi.fn<SitesService['update']>>;
   let deleteMock: ReturnType<typeof vi.fn<SitesService['delete']>>;
+  let replaceChannelsMock: ReturnType<
+    typeof vi.fn<SitesService['replaceChannels']>
+  >;
 
   beforeEach(async () => {
     createMock = vi.fn<SitesService['create']>();
@@ -44,6 +47,7 @@ describe('SitesController', () => {
     findByIdMock = vi.fn<SitesService['findById']>();
     updateMock = vi.fn<SitesService['update']>();
     deleteMock = vi.fn<SitesService['delete']>();
+    replaceChannelsMock = vi.fn<SitesService['replaceChannels']>();
 
     const moduleRef = await Test.createTestingModule({
       controllers: [SitesController],
@@ -56,6 +60,7 @@ describe('SitesController', () => {
             findById: findByIdMock,
             update: updateMock,
             delete: deleteMock,
+            replaceChannels: replaceChannelsMock,
           },
         },
       ],
@@ -256,6 +261,25 @@ describe('SitesController', () => {
         statusCode: 404,
         code: 'NOT_FOUND',
       });
+    });
+  });
+
+  describe('PUT /api/sites/:id/channels', () => {
+    it('replaces subscribed channels and validates site/channel UUIDs', async () => {
+      const siteId = '01950000-0000-7000-8000-000000000001';
+      const channelIds = ['01950000-0000-7000-8000-000000000101'];
+      replaceChannelsMock.mockResolvedValueOnce({ siteId, channelIds });
+
+      const res = await request(app.getHttpServer())
+        .put(`/api/sites/${siteId}/channels`)
+        .send({ channelIds })
+        .expect(200);
+      expect(res.body).toEqual({ siteId, channelIds });
+
+      await request(app.getHttpServer())
+        .put(`/api/sites/${siteId}/channels`)
+        .send({ channelIds: ['not-a-uuid'] })
+        .expect(400);
     });
   });
 });
