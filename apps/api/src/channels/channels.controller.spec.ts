@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadGatewayException, NotFoundException } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -30,12 +30,14 @@ describe('ChannelsController', () => {
   let findAllMock: ReturnType<typeof vi.fn<ChannelsService['findAll']>>;
   let updateMock: ReturnType<typeof vi.fn<ChannelsService['update']>>;
   let deleteMock: ReturnType<typeof vi.fn<ChannelsService['delete']>>;
+  let sendTestMock: ReturnType<typeof vi.fn<ChannelsService['sendTest']>>;
 
   beforeEach(async () => {
     createMock = vi.fn<ChannelsService['create']>();
     findAllMock = vi.fn<ChannelsService['findAll']>();
     updateMock = vi.fn<ChannelsService['update']>();
     deleteMock = vi.fn<ChannelsService['delete']>();
+    sendTestMock = vi.fn<ChannelsService['sendTest']>();
 
     const moduleRef = await Test.createTestingModule({
       controllers: [ChannelsController],
@@ -47,6 +49,7 @@ describe('ChannelsController', () => {
             findAll: findAllMock,
             update: updateMock,
             delete: deleteMock,
+            sendTest: sendTestMock,
           },
         },
       ],
@@ -134,5 +137,31 @@ describe('ChannelsController', () => {
     );
     expect(missing.status).toBe(404);
     expect(missing.body.code).toBe('NOT_FOUND');
+  });
+
+  it('POST /api/channels/:id/test returns 200 latencyMs, 400 on bad UUID, and 502 CHANNEL_DELIVERY_FAILED', async () => {
+    const channelId = '01950000-0000-7000-8000-000000000010';
+    sendTestMock.mockResolvedValueOnce({ ok: true, latencyMs: 42 });
+
+    const ok = await request(app.getHttpServer())
+      .post(`/api/channels/${channelId}/test`)
+      .expect(200);
+    expect(ok.body).toEqual({ ok: true, latencyMs: 42 });
+
+    await request(app.getHttpServer())
+      .post('/api/channels/not-a-uuid/test')
+      .expect(400);
+
+    sendTestMock.mockRejectedValueOnce(
+      new BadGatewayException({
+        code: 'CHANNEL_DELIVERY_FAILED',
+        message: 'Provider responded with HTTP 500',
+      }),
+    );
+    const failed = await request(app.getHttpServer())
+      .post(`/api/channels/${channelId}/test`)
+      .expect(502);
+    expect(failed.body.code).toBe('CHANNEL_DELIVERY_FAILED');
+    expect(failed.body.message).toBe('Provider responded with HTTP 500');
   });
 });

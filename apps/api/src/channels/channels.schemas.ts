@@ -180,3 +180,10 @@ export const ChannelListResponseSchema = z.object({
 });
 
 export type ChannelListResponse = z.infer<typeof ChannelListResponseSchema>;
+
+export const TestChannelResponseSchema = z.object({
+  ok: z.literal(true),
+  latencyMs: z.number().int().nonnegative(),
+});
+
+export type TestChannelResponse = z.infer<typeof TestChannelResponseSchema>;

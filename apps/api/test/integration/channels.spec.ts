@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+import http from 'node:http';
 import path from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -305,5 +307,87 @@ describe('Channels HTTP Integration', () => {
       siteId,
       channelIds: [],
     });
+  });
+
+  it('delivers signed test webhook via POST /api/channels/:id/test and maps errors to 502', async () => {
+    if (!app) {
+      throw new Error('App not initialized');
+    }
+
+    let nextStatus = 200;
+    let receivedHeaders: http.IncomingHttpHeaders = {};
+    let receivedBody = '';
+
+    const server = http.createServer((req, res) => {
+      receivedHeaders = req.headers;
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        receivedBody = Buffer.concat(chunks).toString('utf8');
+        res.statusCode = nextStatus;
+        res.end(nextStatus === 200 ? 'ok' : 'downstream error');
+      });
+    });
+
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      throw new Error('Failed to bind test HTTP server');
+    }
+
+    try {
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({
+          email: 'admin@linkguard.local',
+          password: 'correct-horse-battery-staple',
+        })
+        .expect(200);
+      const { accessToken } = loginRes.body as { accessToken: string };
+
+      const secret = 'integration-hmac-secret';
+      const chanRes = await request(app.getHttpServer())
+        .post('/api/channels')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({
+          name: 'Local Test Webhook',
+          type: 'webhook',
+          isEnabled: false,
+          config: {
+            url: `http://127.0.0.1:${address.port}/hook`,
+            secret,
+          },
+        })
+        .expect(201);
+      const channelId = (chanRes.body as { id: string }).id;
+
+      const testRes = await request(app.getHttpServer())
+        .post(`/api/channels/${channelId}/test`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(testRes.body.ok).toBe(true);
+      expect(testRes.body.latencyMs).toBeTypeOf('number');
+
+      const expectedSig = createHmac('sha256', secret)
+        .update(receivedBody)
+        .digest('hex');
+      expect(receivedHeaders['x-linkguard-event']).toBe('channel.test');
+      expect(receivedHeaders['x-linkguard-signature-256']).toBe(
+        `sha256=${expectedSig}`,
+      );
+
+      nextStatus = 500;
+      const failRes = await request(app.getHttpServer())
+        .post(`/api/channels/${channelId}/test`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(502);
+      expect(failRes.body.code).toBe('CHANNEL_DELIVERY_FAILED');
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+    }
   });
 });

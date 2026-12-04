@@ -1,8 +1,14 @@
 import { randomBytes } from 'node:crypto';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { SecretCryptoService } from '../common/crypto/secret-crypto.js';
 import type { EnvConfig } from '../config/env.js';
+import type { NotificationAdapterRegistry } from '../notifications/adapters/adapter-registry.js';
+import { ChannelDeliveryError } from '../notifications/adapters/notification-adapter.interface.js';
 import type {
   ChannelsRepository,
   NotificationChannelRecord,
@@ -49,8 +55,17 @@ function createServiceHarness() {
     delete: del,
   } as unknown as ChannelsRepository;
 
-  const service = new ChannelsService(repo, crypto);
-  return { service, crypto, mocks: { create, findAll, findById, update, del } };
+  const sendTest = vi.fn();
+  const adapterRegistry = {
+    get: vi.fn().mockReturnValue({ sendTest }),
+  } as unknown as NotificationAdapterRegistry;
+
+  const service = new ChannelsService(repo, crypto, adapterRegistry);
+  return {
+    service,
+    crypto,
+    mocks: { create, findAll, findById, update, del, sendTest },
+  };
 }
 
 describe('ChannelsService', () => {
@@ -166,5 +181,35 @@ describe('ChannelsService', () => {
     await expect(
       service.delete('01950000-0000-7000-8000-000000000099'),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('sendTest decrypts config, invokes adapter with 5000ms timeout (even when disabled), and maps failures to 502', async () => {
+    const { service, mocks } = createServiceHarness();
+    const disabledChannel = makeRecord({ isEnabled: false });
+    mocks.findById.mockResolvedValueOnce(disabledChannel);
+    mocks.sendTest.mockResolvedValueOnce(undefined);
+
+    const res = await service.sendTest(disabledChannel.id);
+    expect(res.ok).toBe(true);
+    expect(res.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(mocks.sendTest).toHaveBeenCalledWith(
+      {
+        webhookUrl: 'https://discord.com/api/webhooks/123456/secret-token-9876',
+      },
+      { timeoutMs: 5000 },
+    );
+
+    mocks.findById.mockResolvedValueOnce(null);
+    await expect(
+      service.sendTest('01950000-0000-7000-8000-000000000099'),
+    ).rejects.toThrow(NotFoundException);
+
+    mocks.findById.mockResolvedValueOnce(disabledChannel);
+    mocks.sendTest.mockRejectedValueOnce(
+      new ChannelDeliveryError('Provider responded with HTTP 500', 500),
+    );
+    await expect(service.sendTest(disabledChannel.id)).rejects.toThrow(
+      BadGatewayException,
+    );
   });
 });
