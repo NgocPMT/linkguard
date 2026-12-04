@@ -41,22 +41,41 @@ export const StartUrlSchema = z
     message: 'startUrl must be a valid http or https URL',
   });
 
-export const CreateSiteSchema = z.object({
+const SiteBaseFields = {
   name: z.string().trim().min(1).max(120),
   startUrl: StartUrlSchema,
-  fetcherType: FetcherTypeSchema.default('http'),
-  cronExpression: CronExpressionSchema.nullable().default(null),
-  timezone: TimezoneSchema.default('UTC'),
-  maxDepth: z.number().int().min(1).max(10).default(3),
-  maxPages: z.number().int().min(1).max(5000).default(200),
-  concurrency: z.number().int().min(1).max(20).default(5),
-  requestTimeoutMs: z.number().int().min(1000).max(60000).default(10000),
-  respectRobotsTxt: z.boolean().default(true),
-  retentionCount: z.number().int().min(1).max(100).default(10),
-  isActive: z.boolean().default(true),
+  fetcherType: FetcherTypeSchema,
+  cronExpression: CronExpressionSchema.nullable(),
+  timezone: TimezoneSchema,
+  maxDepth: z.number().int().min(1).max(10),
+  maxPages: z.number().int().min(1).max(5000),
+  concurrency: z.number().int().min(1).max(20),
+  requestTimeoutMs: z.number().int().min(1000).max(60000),
+  respectRobotsTxt: z.boolean(),
+  retentionCount: z.number().int().min(1).max(100),
+  isActive: z.boolean(),
+};
+
+export const CreateSiteSchema = z.object({
+  name: SiteBaseFields.name,
+  startUrl: SiteBaseFields.startUrl,
+  fetcherType: SiteBaseFields.fetcherType.default('http'),
+  cronExpression: SiteBaseFields.cronExpression.default(null),
+  timezone: SiteBaseFields.timezone.default('UTC'),
+  maxDepth: SiteBaseFields.maxDepth.default(3),
+  maxPages: SiteBaseFields.maxPages.default(200),
+  concurrency: SiteBaseFields.concurrency.default(5),
+  requestTimeoutMs: SiteBaseFields.requestTimeoutMs.default(10000),
+  respectRobotsTxt: SiteBaseFields.respectRobotsTxt.default(true),
+  retentionCount: SiteBaseFields.retentionCount.default(10),
+  isActive: SiteBaseFields.isActive.default(true),
 });
 
 export type CreateSiteInput = z.infer<typeof CreateSiteSchema>;
+
+export const UpdateSiteSchema = z.object(SiteBaseFields).partial();
+
+export type UpdateSiteInput = z.infer<typeof UpdateSiteSchema>;
 
 export const SiteIdParamSchema = z.object({
   id: z.uuid(),

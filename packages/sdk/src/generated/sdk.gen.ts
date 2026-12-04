@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses } from './types.gen.js';
+import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -103,6 +103,19 @@ export const sitesControllerCreate = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
+ * Delete a monitored site
+ */
+export const sitesControllerRemove = <ThrowOnError extends boolean = false>(options: Options<SitesControllerRemoveData, ThrowOnError>): RequestResult<SitesControllerRemoveResponses, SitesControllerRemoveErrors, ThrowOnError> => (options.client ?? client).delete<SitesControllerRemoveResponses, SitesControllerRemoveErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/sites/{id}',
+    ...options
+});
+
+/**
  * Get a monitored site by ID
  */
 export const sitesControllerFindOne = <ThrowOnError extends boolean = false>(options: Options<SitesControllerFindOneData, ThrowOnError>): RequestResult<SitesControllerFindOneResponses, SitesControllerFindOneErrors, ThrowOnError> => (options.client ?? client).get<SitesControllerFindOneResponses, SitesControllerFindOneErrors, ThrowOnError>({
@@ -113,4 +126,21 @@ export const sitesControllerFindOne = <ThrowOnError extends boolean = false>(opt
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/sites/{id}',
     ...options
+});
+
+/**
+ * Update a monitored site
+ */
+export const sitesControllerUpdate = <ThrowOnError extends boolean = false>(options: Options<SitesControllerUpdateData, ThrowOnError>): RequestResult<SitesControllerUpdateResponses, SitesControllerUpdateErrors, ThrowOnError> => (options.client ?? client).patch<SitesControllerUpdateResponses, SitesControllerUpdateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/sites/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });

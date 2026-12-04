@@ -101,6 +101,49 @@ describe('SitesRepository Integration', () => {
     const missing = await repo.findById('00000000-0000-4000-8000-000000000000');
     expect(missing).toBeNull();
   });
+
+  it('updates partial fields and refreshes updatedAt, or returns null when missing', async () => {
+    const created = await repo.create({
+      name: 'Original Name',
+      startUrl: 'https://orig.example.com/',
+      cronExpression: '0 1 * * *',
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const updated = await repo.update(created.id, {
+      name: 'Updated Name',
+      cronExpression: null,
+      maxDepth: 6,
+    });
+
+    expect(updated).not.toBeNull();
+    expect(updated?.name).toBe('Updated Name');
+    expect(updated?.startUrl).toBe('https://orig.example.com/');
+    expect(updated?.cronExpression).toBeNull();
+    expect(updated?.maxDepth).toBe(6);
+    expect(updated?.updatedAt.getTime()).toBeGreaterThan(
+      created.updatedAt.getTime(),
+    );
+
+    const missing = await repo.update('00000000-0000-4000-8000-000000000000', {
+      name: 'Ghost',
+    });
+    expect(missing).toBeNull();
+  });
+
+  it('deletes a site by id or returns null when missing', async () => {
+    const created = await repo.create({
+      name: 'Delete Target',
+      startUrl: 'https://delete.example.com/',
+    });
+
+    const deleted = await repo.delete(created.id);
+    expect(deleted?.id).toBe(created.id);
+    await expect(repo.findById(created.id)).resolves.toBeNull();
+
+    const missing = await repo.delete('00000000-0000-4000-8000-000000000000');
+    expect(missing).toBeNull();
+  });
 });
 
 describe('Sites HTTP Integration (Create & Get)', () => {
@@ -203,6 +246,64 @@ describe('Sites HTTP Integration (Create & Get)', () => {
 
     await request(app.getHttpServer())
       .get('/api/sites/00000000-0000-4000-8000-000000000099')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(404);
+  });
+
+  it('supports PATCH and DELETE round-trip and enforces cookie origin check on mutations', async () => {
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({
+        email: 'admin@linkguard.local',
+        password: 'correct-horse-battery-staple',
+      })
+      .expect(200);
+    const { accessToken } = loginRes.body as { accessToken: string };
+
+    const createRes = await request(app.getHttpServer())
+      .post('/api/sites')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Patch Target',
+        startUrl: 'https://patch.example.com/',
+        cronExpression: '0 4 * * *',
+      })
+      .expect(201);
+    const created = createRes.body as { id: string };
+
+    // Cross-origin cookie-authenticated PATCH is rejected with 403 FORBIDDEN
+    await request(app.getHttpServer())
+      .patch(`/api/sites/${created.id}`)
+      .set('Cookie', `lg_access=${accessToken}`)
+      .set('Origin', 'https://evil.example.com')
+      .send({ name: 'Hijacked' })
+      .expect(403);
+
+    // Partial PATCH updates name, normalizes URL, and clears cronExpression
+    const patchRes = await request(app.getHttpServer())
+      .patch(`/api/sites/${created.id}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Patched Site',
+        startUrl: 'https://patch.example.com/v2?utm_medium=web#sec',
+        cronExpression: null,
+      })
+      .expect(200);
+    expect(patchRes.body).toMatchObject({
+      id: created.id,
+      name: 'Patched Site',
+      startUrl: 'https://patch.example.com/v2',
+      cronExpression: null,
+    });
+
+    // DELETE removes site and subsequent GET returns 404
+    await request(app.getHttpServer())
+      .delete(`/api/sites/${created.id}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(204);
+
+    await request(app.getHttpServer())
+      .get(`/api/sites/${created.id}`)
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(404);
   });

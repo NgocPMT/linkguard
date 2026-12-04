@@ -35,11 +35,15 @@ describe('SitesController', () => {
   let createMock: ReturnType<typeof vi.fn<SitesService['create']>>;
   let findAllMock: ReturnType<typeof vi.fn<SitesService['findAll']>>;
   let findByIdMock: ReturnType<typeof vi.fn<SitesService['findById']>>;
+  let updateMock: ReturnType<typeof vi.fn<SitesService['update']>>;
+  let deleteMock: ReturnType<typeof vi.fn<SitesService['delete']>>;
 
   beforeEach(async () => {
     createMock = vi.fn<SitesService['create']>();
     findAllMock = vi.fn<SitesService['findAll']>();
     findByIdMock = vi.fn<SitesService['findById']>();
+    updateMock = vi.fn<SitesService['update']>();
+    deleteMock = vi.fn<SitesService['delete']>();
 
     const moduleRef = await Test.createTestingModule({
       controllers: [SitesController],
@@ -50,6 +54,8 @@ describe('SitesController', () => {
             create: createMock,
             findAll: findAllMock,
             findById: findByIdMock,
+            update: updateMock,
+            delete: deleteMock,
           },
         },
       ],
@@ -178,6 +184,75 @@ describe('SitesController', () => {
         .expect(404);
 
       expect(res.body).toMatchObject({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+      });
+    });
+  });
+
+  describe('PATCH /api/sites/:id', () => {
+    it('returns 200 with updated site payload', async () => {
+      const updated = makeSiteResponse({
+        name: 'Updated Site',
+        cronExpression: null,
+      });
+      updateMock.mockResolvedValue(updated);
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/sites/${updated.id}`)
+        .send({ name: 'Updated Site', cronExpression: null })
+        .expect(200);
+
+      expect(res.body).toEqual(updated);
+      expect(updateMock).toHaveBeenCalledWith(updated.id, {
+        name: 'Updated Site',
+        cronExpression: null,
+      });
+    });
+
+    it('returns 400 VALIDATION_ERROR on invalid payload or UUID and 404 NOT_FOUND when missing', async () => {
+      await request(app.getHttpServer())
+        .patch('/api/sites/not-a-uuid')
+        .send({ name: 'Renamed' })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .patch('/api/sites/01950000-0000-7000-8000-000000000001')
+        .send({ maxDepth: 999 })
+        .expect(400);
+      expect(updateMock).not.toHaveBeenCalled();
+
+      updateMock.mockRejectedValue(new NotFoundException('Site not found'));
+      const res = await request(app.getHttpServer())
+        .patch('/api/sites/01950000-0000-7000-8000-000000000099')
+        .send({ name: 'Renamed' })
+        .expect(404);
+
+      expect(res.body).toMatchObject({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+      });
+    });
+  });
+
+  describe('DELETE /api/sites/:id', () => {
+    it('returns 204 when deleted, 400 on malformed UUID, and 404 when missing', async () => {
+      deleteMock.mockResolvedValueOnce(undefined);
+
+      const delRes = await request(app.getHttpServer())
+        .delete('/api/sites/01950000-0000-7000-8000-000000000001')
+        .expect(204);
+      expect(delRes.text).toBe('');
+
+      await request(app.getHttpServer())
+        .delete('/api/sites/not-a-uuid')
+        .expect(400);
+
+      deleteMock.mockRejectedValueOnce(new NotFoundException('Site not found'));
+      const notFoundRes = await request(app.getHttpServer())
+        .delete('/api/sites/01950000-0000-7000-8000-000000000099')
+        .expect(404);
+      expect(notFoundRes.body).toMatchObject({
         statusCode: 404,
         code: 'NOT_FOUND',
       });

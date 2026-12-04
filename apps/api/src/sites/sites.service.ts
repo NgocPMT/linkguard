@@ -12,6 +12,7 @@ import type {
   CreateSiteInput,
   SiteListResponse,
   SiteResponse,
+  UpdateSiteInput,
 } from './sites.schemas.js';
 
 function toSiteResponse(record: SiteRecord): SiteResponse {
@@ -42,23 +43,12 @@ export class SitesService {
   ) {}
 
   async create(input: CreateSiteInput): Promise<SiteResponse> {
-    if (input.fetcherType === 'playwright' && !this.config.PLAYWRIGHT_ENABLED) {
-      throw new BadRequestException(
-        'Playwright fetcher is disabled. Set PLAYWRIGHT_ENABLED=true or use fetcherType "http".',
-      );
-    }
-
-    const normalizedUrl = normalizeUrl(input.startUrl);
-    if (!normalizedUrl) {
-      throw new BadRequestException(
-        'startUrl must be a valid http or https URL',
-      );
-    }
+    this.assertFetcherEnabled(input.fetcherType);
 
     const created = await this.sitesRepository.create({
       ...input,
       name: input.name.trim(),
-      startUrl: normalizedUrl,
+      startUrl: this.normalizeStartUrl(input.startUrl),
     });
     return toSiteResponse(created);
   }
@@ -76,5 +66,48 @@ export class SitesService {
       throw new NotFoundException(`Site ${id} not found`);
     }
     return toSiteResponse(site);
+  }
+
+  async update(id: string, input: UpdateSiteInput): Promise<SiteResponse> {
+    if (input.fetcherType !== undefined) {
+      this.assertFetcherEnabled(input.fetcherType);
+    }
+
+    const updated = await this.sitesRepository.update(id, {
+      ...input,
+      ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+      ...(input.startUrl !== undefined
+        ? { startUrl: this.normalizeStartUrl(input.startUrl) }
+        : {}),
+    });
+    if (!updated) {
+      throw new NotFoundException(`Site ${id} not found`);
+    }
+    return toSiteResponse(updated);
+  }
+
+  async delete(id: string): Promise<void> {
+    const deleted = await this.sitesRepository.delete(id);
+    if (!deleted) {
+      throw new NotFoundException(`Site ${id} not found`);
+    }
+  }
+
+  private assertFetcherEnabled(fetcherType: 'http' | 'playwright'): void {
+    if (fetcherType === 'playwright' && !this.config.PLAYWRIGHT_ENABLED) {
+      throw new BadRequestException(
+        'Playwright fetcher is disabled. Set PLAYWRIGHT_ENABLED=true or use fetcherType "http".',
+      );
+    }
+  }
+
+  private normalizeStartUrl(rawUrl: string): string {
+    const normalizedUrl = normalizeUrl(rawUrl);
+    if (!normalizedUrl) {
+      throw new BadRequestException(
+        'startUrl must be a valid http or https URL',
+      );
+    }
+    return normalizedUrl;
   }
 }
