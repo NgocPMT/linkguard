@@ -648,3 +648,43 @@ export type ChannelsControllerUpdateResponses = {
 };
 
 export type ChannelsControllerUpdateResponse = ChannelsControllerUpdateResponses[keyof ChannelsControllerUpdateResponses];
+
+export type ChannelsControllerSendTestData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/channels/{id}/test';
+};
+
+export type ChannelsControllerSendTestErrors = {
+    /**
+     * Invalid channel ID format
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Notification channel not found
+     */
+    404: unknown;
+    /**
+     * Channel delivery failed or timed out
+     */
+    502: unknown;
+};
+
+export type ChannelsControllerSendTestResponses = {
+    /**
+     * Test alert delivered
+     */
+    200: {
+        ok: true;
+        latencyMs: number;
+    };
+};
+
+export type ChannelsControllerSendTestResponse = ChannelsControllerSendTestResponses[keyof ChannelsControllerSendTestResponses];

@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -7,6 +8,8 @@ import {
   SecretCryptoService,
   maskSecret,
 } from '../common/crypto/secret-crypto.js';
+import { NotificationAdapterRegistry } from '../notifications/adapters/adapter-registry.js';
+import { ChannelDeliveryError } from '../notifications/adapters/notification-adapter.interface.js';
 import {
   ChannelsRepository,
   type NotificationChannelRecord,
@@ -23,6 +26,7 @@ import {
   type MaskedChannelResponse,
   type SlackConfig,
   type TelegramConfig,
+  type TestChannelResponse,
   type UpdateChannelInput,
   type WebhookConfig,
 } from './channels.schemas.js';
@@ -59,6 +63,7 @@ export class ChannelsService {
   constructor(
     private readonly channelsRepository: ChannelsRepository,
     private readonly secretCrypto: SecretCryptoService,
+    private readonly adapterRegistry: NotificationAdapterRegistry,
   ) {}
 
   private toMaskedResponse(
@@ -137,5 +142,36 @@ export class ChannelsService {
     if (!deleted) {
       throw new NotFoundException(`Notification channel ${id} not found`);
     }
+  }
+
+  async sendTest(id: string): Promise<TestChannelResponse> {
+    const channel = await this.channelsRepository.findById(id);
+    if (!channel) {
+      throw new NotFoundException(`Notification channel ${id} not found`);
+    }
+
+    const config = this.secretCrypto.decryptJson<ChannelConfig>(
+      channel.encryptedConfig,
+    );
+    const adapter = this.adapterRegistry.get(channel.type);
+    const startedAt = performance.now();
+
+    try {
+      await adapter.sendTest(config as never, { timeoutMs: 5000 });
+    } catch (error) {
+      const message =
+        error instanceof ChannelDeliveryError
+          ? error.message
+          : 'Notification test delivery failed';
+      throw new BadGatewayException({
+        code: 'CHANNEL_DELIVERY_FAILED',
+        message,
+      });
+    }
+
+    return {
+      ok: true,
+      latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+    };
   }
 }

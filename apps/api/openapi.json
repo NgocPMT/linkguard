@@ -1660,6 +1660,70 @@
         "summary": "Delete a notification channel",
         "tags": ["Notification Channels"]
       }
+    },
+    "/api/channels/{id}/test": {
+      "post": {
+        "operationId": "ChannelsController_sendTest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Test alert delivered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [true]
+                    },
+                    "latencyMs": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["ok", "latencyMs"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid channel ID format"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Notification channel not found"
+          },
+          "502": {
+            "description": "Channel delivery failed or timed out"
+          }
+        },
+        "security": [
+          {
+            "lg_session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send a synchronous test alert to a channel",
+        "tags": ["Notification Channels"]
+      }
     }
   },
   "info": {

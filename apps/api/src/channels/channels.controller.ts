@@ -10,6 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import {
+  ApiBadGatewayResponse,
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
@@ -32,6 +33,8 @@ import {
   CreateChannelSchema,
   type MaskedChannelResponse,
   MaskedChannelResponseSchema,
+  type TestChannelResponse,
+  TestChannelResponseSchema,
   type UpdateChannelInput,
   UpdateChannelSchema,
 } from './channels.schemas.js';
@@ -103,5 +106,25 @@ export class ChannelsController {
     @Param('id', { schema: ChannelUuidSchema }) id: string,
   ): Promise<void> {
     await this.channelsService.delete(id);
+  }
+
+  @Post(':id/test')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send a synchronous test alert to a channel' })
+  @ApiParam({ name: 'id', format: 'uuid', type: 'string' })
+  @ApiOkResponse({
+    description: 'Test alert delivered',
+    schema: zodToOpenApiSchema(TestChannelResponseSchema),
+  })
+  @ApiBadRequestResponse({ description: 'Invalid channel ID format' })
+  @ApiNotFoundResponse({ description: 'Notification channel not found' })
+  @ApiBadGatewayResponse({
+    description: 'Channel delivery failed or timed out',
+  })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  async sendTest(
+    @Param('id', { schema: ChannelUuidSchema }) id: string,
+  ): Promise<TestChannelResponse> {
+    return this.channelsService.sendTest(id);
   }
 }
