@@ -5,6 +5,7 @@ import {
   type FetchPageResult,
   RedirectLoopError,
 } from './crawler.types.js';
+import type { Fetcher, FetchRequest } from './fetcher.interface.js';
 import { classifyFetchError, classifyHttpStatus } from './health-classifier.js';
 import { assertSafeUrl, type DnsLookupFn } from './ssrf-guard.js';
 
@@ -22,11 +23,7 @@ export interface HttpFetcherOptions {
   dnsLookup?: DnsLookupFn;
 }
 
-export interface HttpFetchRequest {
-  isInternal: boolean;
-  timeoutMs: number;
-  signal?: AbortSignal;
-}
+export type HttpFetchRequest = FetchRequest;
 
 function collapseWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
@@ -146,7 +143,7 @@ function extractHtmlMetadata(
  * Fetches internal and external URLs over HTTP(S), inspecting redirect hops
  * manually, guarding against SSRF targets, and extracting links from internal HTML.
  */
-export class HttpFetcher {
+export class HttpFetcher implements Fetcher {
   private readonly allowPrivateNetworks: boolean;
   private readonly maxRedirects: number;
   private readonly maxHtmlBytes: number;
