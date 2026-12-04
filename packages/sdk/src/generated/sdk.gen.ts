@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
+import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, ChannelsControllerCreateData, ChannelsControllerCreateErrors, ChannelsControllerCreateResponses, ChannelsControllerDeleteData, ChannelsControllerDeleteErrors, ChannelsControllerDeleteResponses, ChannelsControllerFindAllData, ChannelsControllerFindAllErrors, ChannelsControllerFindAllResponses, ChannelsControllerUpdateData, ChannelsControllerUpdateErrors, ChannelsControllerUpdateResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -138,6 +138,66 @@ export const sitesControllerUpdate = <ThrowOnError extends boolean = false>(opti
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/sites/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List all notification channels (secrets masked)
+ */
+export const channelsControllerFindAll = <ThrowOnError extends boolean = false>(options?: Options<ChannelsControllerFindAllData, ThrowOnError>): RequestResult<ChannelsControllerFindAllResponses, ChannelsControllerFindAllErrors, ThrowOnError> => (options?.client ?? client).get<ChannelsControllerFindAllResponses, ChannelsControllerFindAllErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/channels',
+    ...options
+});
+
+/**
+ * Create a notification channel
+ */
+export const channelsControllerCreate = <ThrowOnError extends boolean = false>(options: Options<ChannelsControllerCreateData, ThrowOnError>): RequestResult<ChannelsControllerCreateResponses, ChannelsControllerCreateErrors, ThrowOnError> => (options.client ?? client).post<ChannelsControllerCreateResponses, ChannelsControllerCreateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/channels',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a notification channel
+ */
+export const channelsControllerDelete = <ThrowOnError extends boolean = false>(options: Options<ChannelsControllerDeleteData, ThrowOnError>): RequestResult<ChannelsControllerDeleteResponses, ChannelsControllerDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ChannelsControllerDeleteResponses, ChannelsControllerDeleteErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/channels/{id}',
+    ...options
+});
+
+/**
+ * Update a notification channel
+ */
+export const channelsControllerUpdate = <ThrowOnError extends boolean = false>(options: Options<ChannelsControllerUpdateData, ThrowOnError>): RequestResult<ChannelsControllerUpdateResponses, ChannelsControllerUpdateErrors, ThrowOnError> => (options.client ?? client).patch<ChannelsControllerUpdateResponses, ChannelsControllerUpdateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/channels/{id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
