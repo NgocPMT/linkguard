@@ -118,6 +118,7 @@ describe('Channels HTTP Integration', () => {
   });
 
   beforeEach(async () => {
+    await db.delete(schema.sites);
     await db.delete(schema.notificationChannels);
     await db.delete(schema.refreshTokens);
     await db.delete(schema.users);
@@ -234,5 +235,75 @@ describe('Channels HTTP Integration', () => {
       .delete(`/api/channels/${created.id}`)
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(404);
+  });
+
+  it('replaces site channel subscriptions via PUT /api/sites/:id/channels', async () => {
+    if (!app) {
+      throw new Error('App not initialized');
+    }
+
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({
+        email: 'admin@linkguard.local',
+        password: 'correct-horse-battery-staple',
+      })
+      .expect(200);
+    const { accessToken } = loginRes.body as { accessToken: string };
+
+    const siteRes = await request(app.getHttpServer())
+      .post('/api/sites')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Monitored Docs',
+        startUrl: 'https://docs.example.com',
+      })
+      .expect(201);
+    const siteId = (siteRes.body as { id: string }).id;
+
+    const chanRes = await request(app.getHttpServer())
+      .post('/api/channels')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Ops Webhook',
+        type: 'webhook',
+        config: { url: 'https://hooks.example.com/notify', secret: 's3cr3t' },
+      })
+      .expect(201);
+    const channelId = (chanRes.body as { id: string }).id;
+
+    await request(app.getHttpServer())
+      .put(`/api/sites/${siteId}/channels`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        channelIds: [channelId, '00000000-0000-4000-8000-000000000000'],
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .put('/api/sites/00000000-0000-4000-8000-000000000000/channels')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ channelIds: [channelId] })
+      .expect(404);
+
+    const replaceRes = await request(app.getHttpServer())
+      .put(`/api/sites/${siteId}/channels`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ channelIds: [channelId, channelId] })
+      .expect(200);
+    expect(replaceRes.body).toEqual({
+      siteId,
+      channelIds: [channelId],
+    });
+
+    const clearRes = await request(app.getHttpServer())
+      .put(`/api/sites/${siteId}/channels`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ channelIds: [] })
+      .expect(200);
+    expect(clearRes.body).toEqual({
+      siteId,
+      channelIds: [],
+    });
   });
 });

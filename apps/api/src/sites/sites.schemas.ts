@@ -108,3 +108,18 @@ export const SiteListResponseSchema = z.object({
 });
 
 export type SiteListResponse = z.infer<typeof SiteListResponseSchema>;
+
+export const ReplaceSiteChannelsSchema = z.object({
+  channelIds: z.array(z.uuid()),
+});
+
+export type ReplaceSiteChannelsInput = z.infer<
+  typeof ReplaceSiteChannelsSchema
+>;
+
+export const SiteChannelsResponseSchema = z.object({
+  siteId: z.uuid(),
+  channelIds: z.array(z.uuid()),
+});
+
+export type SiteChannelsResponse = z.infer<typeof SiteChannelsResponseSchema>;

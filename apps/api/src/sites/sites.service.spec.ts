@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChannelsRepository } from '../channels/channels.repository.js';
 import type { EnvConfig } from '../config/env.js';
 import type { SiteRecord, SitesRepository } from './sites.repository.js';
 import { CreateSiteSchema, UpdateSiteSchema } from './sites.schemas.js';
@@ -102,13 +103,20 @@ describe('SitesService', () => {
   const findByIdMock = vi.fn<SitesRepository['findById']>();
   const updateMock = vi.fn<SitesRepository['update']>();
   const deleteMock = vi.fn<SitesRepository['delete']>();
+  const replaceChannelsMock = vi.fn<SitesRepository['replaceChannels']>();
+  const findExistingChannelIdsMock =
+    vi.fn<ChannelsRepository['findExistingIds']>();
   const mockRepo = {
     create: createMock,
     findAll: findAllMock,
     findById: findByIdMock,
     update: updateMock,
     delete: deleteMock,
+    replaceChannels: replaceChannelsMock,
   } as unknown as SitesRepository;
+  const mockChannelsRepo = {
+    findExistingIds: findExistingChannelIdsMock,
+  } as unknown as ChannelsRepository;
 
   beforeEach(() => {
     createMock.mockReset();
@@ -116,12 +124,14 @@ describe('SitesService', () => {
     findByIdMock.mockReset();
     updateMock.mockReset();
     deleteMock.mockReset();
+    replaceChannelsMock.mockReset();
+    findExistingChannelIdsMock.mockReset();
   });
 
   it('creates a site and serializes timestamps', async () => {
     const record = makeSiteRecord();
     createMock.mockResolvedValue(record);
-    const service = new SitesService(makeConfig(), mockRepo);
+    const service = new SitesService(makeConfig(), mockRepo, mockChannelsRepo);
 
     const created = await service.create({
       name: 'Docs Site',
@@ -154,6 +164,7 @@ describe('SitesService', () => {
     const service = new SitesService(
       makeConfig({ PLAYWRIGHT_ENABLED: false }),
       mockRepo,
+      mockChannelsRepo,
     );
 
     await expect(
@@ -181,6 +192,7 @@ describe('SitesService', () => {
     const service = new SitesService(
       makeConfig({ PLAYWRIGHT_ENABLED: true }),
       mockRepo,
+      mockChannelsRepo,
     );
 
     const created = await service.create({
@@ -204,7 +216,7 @@ describe('SitesService', () => {
   it('returns wrapped { items } from findAll', async () => {
     const record = makeSiteRecord();
     findAllMock.mockResolvedValue([record]);
-    const service = new SitesService(makeConfig(), mockRepo);
+    const service = new SitesService(makeConfig(), mockRepo, mockChannelsRepo);
 
     const result = await service.findAll();
     expect(result).toEqual({
@@ -221,7 +233,7 @@ describe('SitesService', () => {
   it('returns site by id or throws NotFoundException when missing', async () => {
     const record = makeSiteRecord();
     findByIdMock.mockResolvedValueOnce(record).mockResolvedValueOnce(null);
-    const service = new SitesService(makeConfig(), mockRepo);
+    const service = new SitesService(makeConfig(), mockRepo, mockChannelsRepo);
 
     await expect(service.findById(record.id)).resolves.toMatchObject({
       id: record.id,
@@ -246,6 +258,7 @@ describe('SitesService', () => {
     const service = new SitesService(
       makeConfig({ PLAYWRIGHT_ENABLED: false }),
       mockRepo,
+      mockChannelsRepo,
     );
 
     await expect(
@@ -273,9 +286,50 @@ describe('SitesService', () => {
   it('deletes a site or throws NotFoundException when missing', async () => {
     const record = makeSiteRecord();
     deleteMock.mockResolvedValueOnce(record).mockResolvedValueOnce(null);
-    const service = new SitesService(makeConfig(), mockRepo);
+    const service = new SitesService(makeConfig(), mockRepo, mockChannelsRepo);
 
     await expect(service.delete(record.id)).resolves.toBeUndefined();
     await expect(service.delete(record.id)).rejects.toThrow(NotFoundException);
+  });
+
+  it('replaces site channels, deduplicates IDs, validates unknown channels, or throws NotFoundException', async () => {
+    const record = makeSiteRecord();
+    const channelA = '01950000-0000-7000-8000-000000000101';
+    const channelB = '01950000-0000-7000-8000-000000000102';
+    const service = new SitesService(makeConfig(), mockRepo, mockChannelsRepo);
+
+    findByIdMock.mockResolvedValueOnce(null);
+    await expect(
+      service.replaceChannels(record.id, [channelA]),
+    ).rejects.toThrow(NotFoundException);
+
+    findByIdMock.mockResolvedValueOnce(record);
+    findExistingChannelIdsMock.mockResolvedValueOnce([channelA]);
+    await expect(
+      service.replaceChannels(record.id, [channelA, channelB]),
+    ).rejects.toThrow(BadRequestException);
+    expect(replaceChannelsMock).not.toHaveBeenCalled();
+
+    findByIdMock.mockResolvedValueOnce(record);
+    findExistingChannelIdsMock.mockResolvedValueOnce([channelA, channelB]);
+    replaceChannelsMock.mockResolvedValueOnce(undefined);
+
+    const res = await service.replaceChannels(record.id, [
+      channelA,
+      channelB,
+      channelA,
+    ]);
+    expect(findExistingChannelIdsMock).toHaveBeenLastCalledWith([
+      channelA,
+      channelB,
+    ]);
+    expect(replaceChannelsMock).toHaveBeenCalledWith(record.id, [
+      channelA,
+      channelB,
+    ]);
+    expect(res).toEqual({
+      siteId: record.id,
+      channelIds: [channelA, channelB],
+    });
   });
 });
