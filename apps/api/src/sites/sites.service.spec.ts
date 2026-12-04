@@ -2,7 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EnvConfig } from '../config/env.js';
 import type { SiteRecord, SitesRepository } from './sites.repository.js';
-import { CreateSiteSchema } from './sites.schemas.js';
+import { CreateSiteSchema, UpdateSiteSchema } from './sites.schemas.js';
 import { SitesService } from './sites.service.js';
 
 function makeConfig(overrides: Partial<EnvConfig> = {}): EnvConfig {
@@ -100,16 +100,22 @@ describe('SitesService', () => {
   const createMock = vi.fn<SitesRepository['create']>();
   const findAllMock = vi.fn<SitesRepository['findAll']>();
   const findByIdMock = vi.fn<SitesRepository['findById']>();
+  const updateMock = vi.fn<SitesRepository['update']>();
+  const deleteMock = vi.fn<SitesRepository['delete']>();
   const mockRepo = {
     create: createMock,
     findAll: findAllMock,
     findById: findByIdMock,
+    update: updateMock,
+    delete: deleteMock,
   } as unknown as SitesRepository;
 
   beforeEach(() => {
     createMock.mockReset();
     findAllMock.mockReset();
     findByIdMock.mockReset();
+    updateMock.mockReset();
+    deleteMock.mockReset();
   });
 
   it('creates a site and serializes timestamps', async () => {
@@ -223,5 +229,53 @@ describe('SitesService', () => {
     await expect(service.findById(record.id)).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('UpdateSiteSchema does not inject defaults for omitted fields', () => {
+    const parsed = UpdateSiteSchema.parse({ name: '  Renamed  ' });
+    expect(parsed).toEqual({ name: 'Renamed' });
+  });
+
+  it('updates partial site fields, normalizes startUrl, enforces PLAYWRIGHT_ENABLED, or throws NotFoundException', async () => {
+    const record = makeSiteRecord({
+      name: 'Updated Docs',
+      startUrl: 'https://docs.example.com/v2',
+      cronExpression: null,
+    });
+    updateMock.mockResolvedValueOnce(record).mockResolvedValueOnce(null);
+    const service = new SitesService(
+      makeConfig({ PLAYWRIGHT_ENABLED: false }),
+      mockRepo,
+    );
+
+    await expect(
+      service.update(record.id, { fetcherType: 'playwright' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(updateMock).not.toHaveBeenCalled();
+
+    const updated = await service.update(record.id, {
+      name: '  Updated Docs  ',
+      startUrl: 'https://docs.example.com/v2?utm_source=x#top',
+      cronExpression: null,
+    });
+    expect(updateMock).toHaveBeenCalledWith(record.id, {
+      name: 'Updated Docs',
+      startUrl: 'https://docs.example.com/v2',
+      cronExpression: null,
+    });
+    expect(updated.name).toBe('Updated Docs');
+
+    await expect(
+      service.update(record.id, { name: 'Missing' }),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('deletes a site or throws NotFoundException when missing', async () => {
+    const record = makeSiteRecord();
+    deleteMock.mockResolvedValueOnce(record).mockResolvedValueOnce(null);
+    const service = new SitesService(makeConfig(), mockRepo);
+
+    await expect(service.delete(record.id)).resolves.toBeUndefined();
+    await expect(service.delete(record.id)).rejects.toThrow(NotFoundException);
   });
 });
