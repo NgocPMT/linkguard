@@ -84,6 +84,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build workspace packages
+        run: pnpm --filter @linkguard/shared --filter @linkguard/sdk build
+
       - name: Run unit tests
         run: pnpm test
 

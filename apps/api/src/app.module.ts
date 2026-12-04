@@ -7,6 +7,7 @@ import { AppConfigModule } from './config/app-config.module.js';
 import { DatabaseModule } from './db/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { SitesModule } from './sites/sites.module.js';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { RedisModule } from './redis/redis.module.js';
     RedisModule,
     HealthModule,
     AuthModule,
+    SitesModule,
   ],
   providers: [
     {

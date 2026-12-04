@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses } from './types.gen.js';
+import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -69,5 +69,48 @@ export const authControllerMe = <ThrowOnError extends boolean = false>(options?:
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/auth/me',
+    ...options
+});
+
+/**
+ * List all monitored sites
+ */
+export const sitesControllerFindAll = <ThrowOnError extends boolean = false>(options?: Options<SitesControllerFindAllData, ThrowOnError>): RequestResult<SitesControllerFindAllResponses, SitesControllerFindAllErrors, ThrowOnError> => (options?.client ?? client).get<SitesControllerFindAllResponses, SitesControllerFindAllErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/sites',
+    ...options
+});
+
+/**
+ * Create a monitored site
+ */
+export const sitesControllerCreate = <ThrowOnError extends boolean = false>(options: Options<SitesControllerCreateData, ThrowOnError>): RequestResult<SitesControllerCreateResponses, SitesControllerCreateErrors, ThrowOnError> => (options.client ?? client).post<SitesControllerCreateResponses, SitesControllerCreateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/sites',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get a monitored site by ID
+ */
+export const sitesControllerFindOne = <ThrowOnError extends boolean = false>(options: Options<SitesControllerFindOneData, ThrowOnError>): RequestResult<SitesControllerFindOneResponses, SitesControllerFindOneErrors, ThrowOnError> => (options.client ?? client).get<SitesControllerFindOneResponses, SitesControllerFindOneErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/sites/{id}',
     ...options
 });
