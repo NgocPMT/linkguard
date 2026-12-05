@@ -1,8 +1,15 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
+import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AppModule } from '../../src/app.module.js';
+import { configureHttpApp } from '../../src/app.setup.js';
 import {
   CrawlAlreadyActiveError,
   CrawlsRepository,
@@ -13,6 +20,7 @@ import { SitesRepository } from '../../src/sites/sites.repository.js';
 const databaseUrl =
   process.env.DATABASE_URL ??
   'postgresql://linkguard:linkguard_dev_password@localhost:55432/linkguard';
+const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:56379';
 
 describe('CrawlsRepository Integration', () => {
   let pool: Pool;
@@ -159,5 +167,180 @@ describe('CrawlsRepository Integration', () => {
 
     const latestMap = await crawlsRepo.findLatestBySiteIds([site.id]);
     expect(latestMap.get(site.id)?.id).toBe(run.id);
+  });
+});
+
+describe('Crawls Endpoints & Worker Integration', () => {
+  const originalEnv = { ...process.env };
+  let app: NestExpressApplication;
+  let pool: Pool;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
+  let targetServer: Server;
+  let targetOrigin: string;
+  let accessToken: string;
+
+  beforeAll(async () => {
+    targetServer = createServer((req, res) => {
+      if (req.url === '/') {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html');
+        res.end(
+          '<title>Root</title><a href="/ok">OK</a><a href="/broken">Broken</a>',
+        );
+        return;
+      }
+      if (req.url === '/ok') {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html');
+        res.end('<title>OK Page</title>');
+        return;
+      }
+      res.statusCode = 404;
+      res.end('Not Found');
+    });
+    await new Promise<void>((resolve) =>
+      targetServer.listen(0, '127.0.0.1', resolve),
+    );
+    const addr = targetServer.address() as AddressInfo;
+    targetOrigin = `http://127.0.0.1:${addr.port}`;
+
+    Object.assign(process.env, {
+      NODE_ENV: 'test',
+      PORT: '3000',
+      DATABASE_URL: databaseUrl,
+      REDIS_URL: redisUrl,
+      JWT_SECRET: 'integration-test-secret-at-least-32',
+      ENCRYPTION_KEY: '0'.repeat(64),
+      ADMIN_EMAIL: 'admin@linkguard.local',
+      ADMIN_PASSWORD: 'IntegrationPassword123!',
+      TRUST_PROXY: 'false',
+      COOKIE_SECURE: 'auto',
+      PLAYWRIGHT_ENABLED: 'false',
+      ALLOW_PRIVATE_NETWORKS: 'true',
+    });
+
+    pool = new Pool({ connectionString: databaseUrl });
+    db = drizzle(pool, { schema });
+    await migrate(db, {
+      migrationsFolder: path.resolve(import.meta.dirname, '../../drizzle'),
+    });
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureHttpApp(app);
+    await app.init();
+
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({
+        email: 'admin@linkguard.local',
+        password: 'IntegrationPassword123!',
+      })
+      .expect(200);
+    accessToken = (loginRes.body as { accessToken: string }).accessToken;
+  });
+
+  beforeEach(async () => {
+    await db.delete(schema.sites);
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await pool.end();
+    await new Promise<void>((resolve) => targetServer.close(() => resolve()));
+    for (const key of Object.keys(process.env)) {
+      if (!(key in originalEnv)) {
+        delete process.env[key];
+      }
+    }
+    Object.assign(process.env, originalEnv);
+  });
+
+  it('triggers crawl (202), rejects concurrent trigger (409), runs worker to completion, and exposes latestRun', async () => {
+    const createSiteRes = await request(app.getHttpServer())
+      .post('/api/sites')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Local Test Site',
+        startUrl: `${targetOrigin}/`,
+        respectRobotsTxt: false,
+      })
+      .expect(201);
+    const siteId = (createSiteRes.body as { id: string }).id;
+
+    const triggerRes = await request(app.getHttpServer())
+      .post(`/api/sites/${siteId}/crawls`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(202);
+    const runId = (triggerRes.body as { id: string }).id;
+    expect((triggerRes.body as { status: string }).status).toBe('queued');
+
+    const conflictRes = await request(app.getHttpServer())
+      .post(`/api/sites/${siteId}/crawls`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(409);
+    expect((conflictRes.body as { code: string }).code).toBe(
+      'CRAWL_ALREADY_ACTIVE',
+    );
+
+    let finishedRun: {
+      status: string;
+      totalUrls: number;
+      healthyCount: number;
+      brokenCount: number;
+    } | null = null;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const pollRes = await request(app.getHttpServer())
+        .get(`/api/crawls/${runId}`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      const body = pollRes.body as {
+        status: string;
+        totalUrls: number;
+        healthyCount: number;
+        brokenCount: number;
+      };
+      if (body.status === 'completed' || body.status === 'failed') {
+        finishedRun = body;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    expect(finishedRun).toMatchObject({
+      status: 'completed',
+      totalUrls: 3,
+      healthyCount: 2,
+      brokenCount: 1,
+    });
+
+    const historyRes = await request(app.getHttpServer())
+      .get(`/api/sites/${siteId}/crawls`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    expect((historyRes.body as { items: unknown[] }).items).toHaveLength(1);
+
+    const siteDetailRes = await request(app.getHttpServer())
+      .get(`/api/sites/${siteId}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    expect(
+      (siteDetailRes.body as { latestRun: { id: string; status: string } })
+        .latestRun,
+    ).toMatchObject({
+      id: runId,
+      status: 'completed',
+    });
+
+    const cancelTerminal = await request(app.getHttpServer())
+      .post(`/api/crawls/${runId}/cancel`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(409);
+    expect((cancelTerminal.body as { code: string }).code).toBe(
+      'INVALID_STATE_TRANSITION',
+    );
   });
 });

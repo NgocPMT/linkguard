@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, ChannelsControllerCreateData, ChannelsControllerCreateErrors, ChannelsControllerCreateResponses, ChannelsControllerDeleteData, ChannelsControllerDeleteErrors, ChannelsControllerDeleteResponses, ChannelsControllerFindAllData, ChannelsControllerFindAllErrors, ChannelsControllerFindAllResponses, ChannelsControllerSendTestData, ChannelsControllerSendTestErrors, ChannelsControllerSendTestResponses, ChannelsControllerUpdateData, ChannelsControllerUpdateErrors, ChannelsControllerUpdateResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerReplaceChannelsData, SitesControllerReplaceChannelsErrors, SitesControllerReplaceChannelsResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
+import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, ChannelsControllerCreateData, ChannelsControllerCreateErrors, ChannelsControllerCreateResponses, ChannelsControllerDeleteData, ChannelsControllerDeleteErrors, ChannelsControllerDeleteResponses, ChannelsControllerFindAllData, ChannelsControllerFindAllErrors, ChannelsControllerFindAllResponses, ChannelsControllerSendTestData, ChannelsControllerSendTestErrors, ChannelsControllerSendTestResponses, ChannelsControllerUpdateData, ChannelsControllerUpdateErrors, ChannelsControllerUpdateResponses, CrawlsControllerCancelCrawlData, CrawlsControllerCancelCrawlErrors, CrawlsControllerCancelCrawlResponses, CrawlsControllerFindByIdData, CrawlsControllerFindByIdErrors, CrawlsControllerFindByIdResponses, CrawlsControllerFindBySiteIdData, CrawlsControllerFindBySiteIdErrors, CrawlsControllerFindBySiteIdResponses, CrawlsControllerTriggerCrawlData, CrawlsControllerTriggerCrawlErrors, CrawlsControllerTriggerCrawlResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerReplaceChannelsData, SitesControllerReplaceChannelsErrors, SitesControllerReplaceChannelsResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -232,5 +232,57 @@ export const channelsControllerSendTest = <ThrowOnError extends boolean = false>
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/channels/{id}/test',
+    ...options
+});
+
+/**
+ * List crawl runs for a site
+ */
+export const crawlsControllerFindBySiteId = <ThrowOnError extends boolean = false>(options: Options<CrawlsControllerFindBySiteIdData, ThrowOnError>): RequestResult<CrawlsControllerFindBySiteIdResponses, CrawlsControllerFindBySiteIdErrors, ThrowOnError> => (options.client ?? client).get<CrawlsControllerFindBySiteIdResponses, CrawlsControllerFindBySiteIdErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/sites/{id}/crawls',
+    ...options
+});
+
+/**
+ * Trigger a manual crawl for a site
+ */
+export const crawlsControllerTriggerCrawl = <ThrowOnError extends boolean = false>(options: Options<CrawlsControllerTriggerCrawlData, ThrowOnError>): RequestResult<CrawlsControllerTriggerCrawlResponses, CrawlsControllerTriggerCrawlErrors, ThrowOnError> => (options.client ?? client).post<CrawlsControllerTriggerCrawlResponses, CrawlsControllerTriggerCrawlErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/sites/{id}/crawls',
+    ...options
+});
+
+/**
+ * Get details for a crawl run
+ */
+export const crawlsControllerFindById = <ThrowOnError extends boolean = false>(options: Options<CrawlsControllerFindByIdData, ThrowOnError>): RequestResult<CrawlsControllerFindByIdResponses, CrawlsControllerFindByIdErrors, ThrowOnError> => (options.client ?? client).get<CrawlsControllerFindByIdResponses, CrawlsControllerFindByIdErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/crawls/{id}',
+    ...options
+});
+
+/**
+ * Cancel a queued or running crawl
+ */
+export const crawlsControllerCancelCrawl = <ThrowOnError extends boolean = false>(options: Options<CrawlsControllerCancelCrawlData, ThrowOnError>): RequestResult<CrawlsControllerCancelCrawlResponses, CrawlsControllerCancelCrawlErrors, ThrowOnError> => (options.client ?? client).post<CrawlsControllerCancelCrawlResponses, CrawlsControllerCancelCrawlErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/crawls/{id}/cancel',
     ...options
 });
