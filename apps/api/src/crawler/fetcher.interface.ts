@@ -8,6 +8,7 @@ export interface FetchRequest {
 
 export interface Fetcher {
   fetch(url: string, request: FetchRequest): Promise<FetchPageResult>;
+  close?(): Promise<void>;
 }
 
 export interface CrawlConfig {
