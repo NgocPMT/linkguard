@@ -21,6 +21,7 @@ describe('validateEnv', () => {
     expect(parsed.TRUST_PROXY).toBe(false);
     expect(parsed.COOKIE_SECURE).toBe('auto');
     expect(parsed.PLAYWRIGHT_ENABLED).toBe(false);
+    expect(parsed.ALLOW_PRIVATE_NETWORKS).toBe(true);
   });
 
   it('coerces boolean flags and numeric strings', () => {
@@ -34,6 +35,7 @@ describe('validateEnv', () => {
       COOKIE_SECURE: 'true',
       CORS_ORIGIN: 'https://links.example.com',
       PLAYWRIGHT_ENABLED: 'true',
+      ALLOW_PRIVATE_NETWORKS: 'false',
     });
 
     expect(parsed.NODE_ENV).toBe('production');
@@ -44,6 +46,7 @@ describe('validateEnv', () => {
     expect(parsed.COOKIE_SECURE).toBe('true');
     expect(parsed.CORS_ORIGIN).toBe('https://links.example.com');
     expect(parsed.PLAYWRIGHT_ENABLED).toBe(true);
+    expect(parsed.ALLOW_PRIVATE_NETWORKS).toBe(false);
   });
 
   it('rejects missing required variables', () => {

@@ -30,6 +30,7 @@ function makeEnv(overrides: Partial<EnvConfig> = {}): EnvConfig {
     TRUST_PROXY: false,
     COOKIE_SECURE: 'auto',
     PLAYWRIGHT_ENABLED: false,
+    ALLOW_PRIVATE_NETWORKS: true,
     ...overrides,
   };
 }

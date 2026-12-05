@@ -42,6 +42,7 @@ function makeConfig(overrides: Partial<EnvConfig> = {}): EnvConfig {
     COOKIE_SECURE: 'auto',
     CORS_ORIGIN: 'https://app.example.com',
     PLAYWRIGHT_ENABLED: false,
+    ALLOW_PRIVATE_NETWORKS: true,
     ...overrides,
   };
 }
