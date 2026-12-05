@@ -187,6 +187,18 @@ export type SitesControllerFindAllResponses = {
             respectRobotsTxt: boolean;
             retentionCount: number;
             isActive: boolean;
+            latestRun: {
+                id: string;
+                status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+                trigger: 'manual' | 'scheduled';
+                totalUrls: number;
+                healthyCount: number;
+                warningCount: number;
+                brokenCount: number;
+                startedAt: string | null;
+                finishedAt: string | null;
+                createdAt: string;
+            } | null;
             createdAt: string;
             updatedAt: string;
         }>;
@@ -244,6 +256,18 @@ export type SitesControllerCreateResponses = {
         respectRobotsTxt: boolean;
         retentionCount: number;
         isActive: boolean;
+        latestRun: {
+            id: string;
+            status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+            trigger: 'manual' | 'scheduled';
+            totalUrls: number;
+            healthyCount: number;
+            warningCount: number;
+            brokenCount: number;
+            startedAt: string | null;
+            finishedAt: string | null;
+            createdAt: string;
+        } | null;
         createdAt: string;
         updatedAt: string;
     };
@@ -326,6 +350,18 @@ export type SitesControllerFindOneResponses = {
         respectRobotsTxt: boolean;
         retentionCount: number;
         isActive: boolean;
+        latestRun: {
+            id: string;
+            status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+            trigger: 'manual' | 'scheduled';
+            totalUrls: number;
+            healthyCount: number;
+            warningCount: number;
+            brokenCount: number;
+            startedAt: string | null;
+            finishedAt: string | null;
+            createdAt: string;
+        } | null;
         createdAt: string;
         updatedAt: string;
     };
@@ -388,6 +424,18 @@ export type SitesControllerUpdateResponses = {
         respectRobotsTxt: boolean;
         retentionCount: number;
         isActive: boolean;
+        latestRun: {
+            id: string;
+            status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+            trigger: 'manual' | 'scheduled';
+            totalUrls: number;
+            healthyCount: number;
+            warningCount: number;
+            brokenCount: number;
+            startedAt: string | null;
+            finishedAt: string | null;
+            createdAt: string;
+        } | null;
         createdAt: string;
         updatedAt: string;
     };
@@ -688,3 +736,209 @@ export type ChannelsControllerSendTestResponses = {
 };
 
 export type ChannelsControllerSendTestResponse = ChannelsControllerSendTestResponses[keyof ChannelsControllerSendTestResponses];
+
+export type CrawlsControllerFindBySiteIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        limit?: number;
+        cursor?: string;
+    };
+    url: '/api/sites/{id}/crawls';
+};
+
+export type CrawlsControllerFindBySiteIdErrors = {
+    /**
+     * Invalid site ID or query parameters
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Site not found
+     */
+    404: unknown;
+};
+
+export type CrawlsControllerFindBySiteIdResponses = {
+    /**
+     * Paginated crawl runs for the site
+     */
+    200: {
+        items: Array<{
+            id: string;
+            status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+            trigger: 'manual' | 'scheduled';
+            totalUrls: number;
+            healthyCount: number;
+            warningCount: number;
+            brokenCount: number;
+            startedAt: string | null;
+            finishedAt: string | null;
+            createdAt: string;
+            siteId: string;
+            bullJobId: string | null;
+            graphPrunedAt: string | null;
+            errorMessage: string | null;
+        }>;
+        nextCursor: string | null;
+    };
+};
+
+export type CrawlsControllerFindBySiteIdResponse = CrawlsControllerFindBySiteIdResponses[keyof CrawlsControllerFindBySiteIdResponses];
+
+export type CrawlsControllerTriggerCrawlData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/sites/{id}/crawls';
+};
+
+export type CrawlsControllerTriggerCrawlErrors = {
+    /**
+     * Invalid site ID format
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Site not found
+     */
+    404: unknown;
+    /**
+     * Site already has an active crawl
+     */
+    409: unknown;
+};
+
+export type CrawlsControllerTriggerCrawlResponses = {
+    /**
+     * Crawl queued
+     */
+    202: {
+        id: string;
+        status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+        trigger: 'manual' | 'scheduled';
+        totalUrls: number;
+        healthyCount: number;
+        warningCount: number;
+        brokenCount: number;
+        startedAt: string | null;
+        finishedAt: string | null;
+        createdAt: string;
+        siteId: string;
+        bullJobId: string | null;
+        graphPrunedAt: string | null;
+        errorMessage: string | null;
+    };
+};
+
+export type CrawlsControllerTriggerCrawlResponse = CrawlsControllerTriggerCrawlResponses[keyof CrawlsControllerTriggerCrawlResponses];
+
+export type CrawlsControllerFindByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/crawls/{id}';
+};
+
+export type CrawlsControllerFindByIdErrors = {
+    /**
+     * Invalid crawl run ID format
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Crawl run not found
+     */
+    404: unknown;
+};
+
+export type CrawlsControllerFindByIdResponses = {
+    /**
+     * Crawl run details
+     */
+    200: {
+        id: string;
+        status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+        trigger: 'manual' | 'scheduled';
+        totalUrls: number;
+        healthyCount: number;
+        warningCount: number;
+        brokenCount: number;
+        startedAt: string | null;
+        finishedAt: string | null;
+        createdAt: string;
+        siteId: string;
+        bullJobId: string | null;
+        graphPrunedAt: string | null;
+        errorMessage: string | null;
+    };
+};
+
+export type CrawlsControllerFindByIdResponse = CrawlsControllerFindByIdResponses[keyof CrawlsControllerFindByIdResponses];
+
+export type CrawlsControllerCancelCrawlData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/crawls/{id}/cancel';
+};
+
+export type CrawlsControllerCancelCrawlErrors = {
+    /**
+     * Invalid crawl run ID format
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Crawl run not found
+     */
+    404: unknown;
+    /**
+     * Crawl is already in a terminal state
+     */
+    409: unknown;
+};
+
+export type CrawlsControllerCancelCrawlResponses = {
+    /**
+     * Crawl run cancellation requested or completed
+     */
+    200: {
+        id: string;
+        status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+        trigger: 'manual' | 'scheduled';
+        totalUrls: number;
+        healthyCount: number;
+        warningCount: number;
+        brokenCount: number;
+        startedAt: string | null;
+        finishedAt: string | null;
+        createdAt: string;
+        siteId: string;
+        bullJobId: string | null;
+        graphPrunedAt: string | null;
+        errorMessage: string | null;
+    };
+};
+
+export type CrawlsControllerCancelCrawlResponse = CrawlsControllerCancelCrawlResponses[keyof CrawlsControllerCancelCrawlResponses];
