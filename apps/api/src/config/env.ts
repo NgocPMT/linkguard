@@ -31,6 +31,7 @@ export const envSchema = z.object({
   COOKIE_SECURE: z.enum(['auto', 'true', 'false']).default('auto'),
   CORS_ORIGIN: z.string().optional(),
   PLAYWRIGHT_ENABLED: booleanFromEnv(false),
+  ALLOW_PRIVATE_NETWORKS: booleanFromEnv(true),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

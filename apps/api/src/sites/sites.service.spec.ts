@@ -19,6 +19,7 @@ function makeConfig(overrides: Partial<EnvConfig> = {}): EnvConfig {
     TRUST_PROXY: false,
     COOKIE_SECURE: 'auto',
     PLAYWRIGHT_ENABLED: false,
+    ALLOW_PRIVATE_NETWORKS: true,
     ADMIN_EMAIL: 'admin@example.com',
     ADMIN_PASSWORD: 'correcthorsebatterystaple',
     ...overrides,
