@@ -1,6 +1,7 @@
 import { normalizeUrl } from '@linkguard/shared';
 import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
+import { CrawlRunSummarySchema } from '../crawls/crawls.schemas.js';
 
 const SUPPORTED_TIMEZONES = new Set([
   'UTC',
@@ -97,6 +98,7 @@ export const SiteResponseSchema = z.object({
   respectRobotsTxt: z.boolean(),
   retentionCount: z.number().int(),
   isActive: z.boolean(),
+  latestRun: CrawlRunSummarySchema.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

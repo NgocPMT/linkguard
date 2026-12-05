@@ -24,6 +24,7 @@ function makeSiteResponse(overrides: Partial<SiteResponse> = {}): SiteResponse {
     respectRobotsTxt: true,
     retentionCount: 10,
     isActive: true,
+    latestRun: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,

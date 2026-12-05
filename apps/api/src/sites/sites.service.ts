@@ -1,13 +1,20 @@
 import { normalizeUrl } from '@linkguard/shared';
 import {
   BadRequestException,
+  forwardRef,
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ChannelsRepository } from '../channels/channels.repository.js';
 import { ENV_CONFIG } from '../config/app-config.module.js';
 import type { EnvConfig } from '../config/env.js';
+import { CrawlsRepository } from '../crawls/crawls.repository.js';
+import {
+  type CrawlRunRecord,
+  toCrawlRunSummary,
+} from '../crawls/crawls.schemas.js';
 import { type SiteRecord, SitesRepository } from './sites.repository.js';
 import type {
   CreateSiteInput,
@@ -17,7 +24,10 @@ import type {
   UpdateSiteInput,
 } from './sites.schemas.js';
 
-function toSiteResponse(record: SiteRecord): SiteResponse {
+function toSiteResponse(
+  record: SiteRecord,
+  latestRun: CrawlRunRecord | null = null,
+): SiteResponse {
   return {
     id: record.id,
     name: record.name,
@@ -32,6 +42,7 @@ function toSiteResponse(record: SiteRecord): SiteResponse {
     respectRobotsTxt: record.respectRobotsTxt,
     retentionCount: record.retentionCount,
     isActive: record.isActive,
+    latestRun: latestRun ? toCrawlRunSummary(latestRun) : null,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };
@@ -43,6 +54,9 @@ export class SitesService {
     @Inject(ENV_CONFIG) private readonly config: EnvConfig,
     private readonly sitesRepository: SitesRepository,
     private readonly channelsRepository: ChannelsRepository,
+    @Optional()
+    @Inject(forwardRef(() => CrawlsRepository))
+    private readonly crawlsRepository?: CrawlsRepository,
   ) {}
 
   async create(input: CreateSiteInput): Promise<SiteResponse> {
@@ -53,13 +67,20 @@ export class SitesService {
       name: input.name.trim(),
       startUrl: this.normalizeStartUrl(input.startUrl),
     });
-    return toSiteResponse(created);
+    return toSiteResponse(created, null);
   }
 
   async findAll(): Promise<SiteListResponse> {
     const records = await this.sitesRepository.findAll();
+    const latestBySite = this.crawlsRepository
+      ? await this.crawlsRepository.findLatestBySiteIds(
+          records.map((site) => site.id),
+        )
+      : new Map<string, CrawlRunRecord>();
     return {
-      items: records.map(toSiteResponse),
+      items: records.map((record) =>
+        toSiteResponse(record, latestBySite.get(record.id) ?? null),
+      ),
     };
   }
 
@@ -68,7 +89,10 @@ export class SitesService {
     if (!site) {
       throw new NotFoundException(`Site ${id} not found`);
     }
-    return toSiteResponse(site);
+    const latestBySite = this.crawlsRepository
+      ? await this.crawlsRepository.findLatestBySiteIds([site.id])
+      : new Map<string, CrawlRunRecord>();
+    return toSiteResponse(site, latestBySite.get(site.id) ?? null);
   }
 
   async update(id: string, input: UpdateSiteInput): Promise<SiteResponse> {
@@ -86,7 +110,10 @@ export class SitesService {
     if (!updated) {
       throw new NotFoundException(`Site ${id} not found`);
     }
-    return toSiteResponse(updated);
+    const latestBySite = this.crawlsRepository
+      ? await this.crawlsRepository.findLatestBySiteIds([updated.id])
+      : new Map<string, CrawlRunRecord>();
+    return toSiteResponse(updated, latestBySite.get(updated.id) ?? null);
   }
 
   async delete(id: string): Promise<void> {
