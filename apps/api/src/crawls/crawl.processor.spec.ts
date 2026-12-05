@@ -1,0 +1,313 @@
+import { EventEmitter } from 'node:events';
+import type { Job } from 'bullmq';
+import type { Redis } from 'ioredis';
+import { describe, expect, it, vi } from 'vitest';
+import type { EnvConfig } from '../config/env.js';
+import type { Fetcher } from '../crawler/fetcher.interface.js';
+import type { FetcherFactory } from '../crawler/fetcher-factory.js';
+import type { SiteRecord } from '../sites/sites.repository.js';
+import type { SitesRepository } from '../sites/sites.repository.js';
+import { CrawlProcessor } from './crawl.processor.js';
+import {
+  crawlCancelChannel,
+  type CrawlJobPayload,
+} from './crawls.constants.js';
+import type { CrawlsRepository } from './crawls.repository.js';
+import type { CrawlRunRecord } from './crawls.schemas.js';
+
+function makeConfig(): EnvConfig {
+  return {
+    NODE_ENV: 'test',
+    PORT: 3000,
+    DATABASE_URL: 'postgresql://localhost:5432/linkguard',
+    REDIS_URL: 'redis://localhost:6379',
+    JWT_SECRET: 'a'.repeat(32),
+    JWT_TTL_SECONDS: 900,
+    REFRESH_TOKEN_TTL_SECONDS: 604800,
+    ENCRYPTION_KEY: '0'.repeat(64),
+    ADMIN_EMAIL: 'admin@linkguard.local',
+    ADMIN_PASSWORD: 'strong-password-123',
+    TRUST_PROXY: false,
+    COOKIE_SECURE: 'auto',
+    PLAYWRIGHT_ENABLED: false,
+    ALLOW_PRIVATE_NETWORKS: true,
+  };
+}
+
+function makeSite(overrides: Partial<SiteRecord> = {}): SiteRecord {
+  const now = new Date('2026-12-05T00:00:00.000Z');
+  return {
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'Docs',
+    startUrl: 'https://docs.example.com/',
+    fetcherType: 'http',
+    cronExpression: null,
+    timezone: 'UTC',
+    maxDepth: 2,
+    maxPages: 10,
+    concurrency: 2,
+    requestTimeoutMs: 5000,
+    respectRobotsTxt: false,
+    retentionCount: 10,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeRun(overrides: Partial<CrawlRunRecord> = {}): CrawlRunRecord {
+  const now = new Date('2026-12-05T00:00:00.000Z');
+  return {
+    id: '22222222-2222-4222-8222-222222222222',
+    siteId: '11111111-1111-4111-8111-111111111111',
+    trigger: 'manual',
+    status: 'queued',
+    bullJobId: 'job-1',
+    totalUrls: 0,
+    healthyCount: 0,
+    warningCount: 0,
+    brokenCount: 0,
+    graphPrunedAt: null,
+    startedAt: null,
+    finishedAt: null,
+    errorMessage: null,
+    createdAt: now,
+    ...overrides,
+  };
+}
+
+class FakeRedisSubscriber extends EventEmitter {
+  connect = vi.fn().mockResolvedValue(undefined);
+  subscribe = vi.fn().mockResolvedValue(1);
+  unsubscribe = vi.fn().mockResolvedValue(0);
+  quit = vi.fn().mockResolvedValue('OK');
+  disconnect = vi.fn();
+}
+
+function makeRedisMock(subscriber: FakeRedisSubscriber): Redis {
+  return {
+    duplicate: vi.fn().mockReturnValue(subscriber),
+  } as unknown as Redis;
+}
+
+function makeCrawlsRepoMock(run: CrawlRunRecord) {
+  let nodeSeq = 0;
+  const findById = vi.fn().mockResolvedValue(run);
+  const markRunning = vi.fn().mockResolvedValue({ ...run, status: 'running' });
+  const upsertNode = vi
+    .fn()
+    .mockImplementation(async () => `node-${++nodeSeq}`);
+  const upsertEdge = vi.fn().mockResolvedValue('edge-1');
+  const markCompleted = vi
+    .fn()
+    .mockResolvedValue({ ...run, status: 'completed' });
+  const markCancelled = vi
+    .fn()
+    .mockResolvedValue({ ...run, status: 'cancelled' });
+  const markFailed = vi.fn().mockResolvedValue({ ...run, status: 'failed' });
+
+  const repo = {
+    findById,
+    markRunning,
+    upsertNode,
+    upsertEdge,
+    markCompleted,
+    markCancelled,
+    markFailed,
+  } as unknown as CrawlsRepository;
+
+  return {
+    repo,
+    findById,
+    markRunning,
+    upsertNode,
+    upsertEdge,
+    markCompleted,
+    markCancelled,
+    markFailed,
+  };
+}
+
+describe('CrawlProcessor', () => {
+  it('executes BfsCrawler, persists nodes and edges, marks run completed, and closes fetcher', async () => {
+    const run = makeRun();
+    const site = makeSite();
+    const subscriber = new FakeRedisSubscriber();
+    const { repo, markRunning, upsertNode, upsertEdge, markCompleted } =
+      makeCrawlsRepoMock(run);
+
+    const sitesRepo = {
+      findById: vi.fn().mockResolvedValue(site),
+    } as unknown as SitesRepository;
+
+    const closeFetcher = vi.fn().mockResolvedValue(undefined);
+    const mockFetcher: Fetcher = {
+      fetch: vi.fn(async (url: string) => {
+        if (url === 'https://docs.example.com/') {
+          return {
+            finalUrl: url,
+            statusCode: 200,
+            healthStatus: 'healthy' as const,
+            responseTimeMs: 10,
+            errorReason: null,
+            title: 'Home',
+            links: [
+              { url: 'https://docs.example.com/guide', anchorText: 'Guide' },
+            ],
+          };
+        }
+        return {
+          finalUrl: url,
+          statusCode: 404,
+          healthStatus: 'broken' as const,
+          responseTimeMs: 15,
+          errorReason: 'HTTP_404',
+          title: null,
+          links: [],
+        };
+      }),
+      close: closeFetcher,
+    };
+
+    const fetcherFactory = {
+      create: vi.fn().mockReturnValue(mockFetcher),
+    } as unknown as FetcherFactory;
+
+    const processor = new CrawlProcessor(
+      repo,
+      sitesRepo,
+      makeConfig(),
+      makeRedisMock(subscriber),
+      fetcherFactory,
+    );
+
+    await processor.process({
+      data: { crawlRunId: run.id },
+    } as Job<CrawlJobPayload>);
+
+    expect(subscriber.subscribe).toHaveBeenCalledWith(
+      crawlCancelChannel(run.id),
+    );
+    expect(markRunning).toHaveBeenCalledWith(run.id);
+    expect(upsertNode).toHaveBeenCalledTimes(2);
+    expect(upsertEdge).toHaveBeenCalledWith(
+      run.id,
+      'node-1',
+      'node-2',
+      'Guide',
+    );
+    expect(markCompleted).toHaveBeenCalledWith(run.id, {
+      totalUrls: 2,
+      healthyCount: 1,
+      warningCount: 0,
+      brokenCount: 1,
+    });
+    expect(closeFetcher).toHaveBeenCalledTimes(1);
+    expect(subscriber.unsubscribe).toHaveBeenCalledWith(
+      crawlCancelChannel(run.id),
+    );
+    expect(subscriber.quit).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts crawl and marks run cancelled when Redis cancel channel receives a message', async () => {
+    const run = makeRun();
+    const site = makeSite({ concurrency: 1 });
+    const subscriber = new FakeRedisSubscriber();
+    const { repo, markCancelled, markCompleted } = makeCrawlsRepoMock(run);
+
+    const sitesRepo = {
+      findById: vi.fn().mockResolvedValue(site),
+    } as unknown as SitesRepository;
+
+    const mockFetcher: Fetcher = {
+      fetch: vi.fn(async (url, req) => {
+        if (url === 'https://docs.example.com/') {
+          return {
+            finalUrl: url,
+            statusCode: 200,
+            healthStatus: 'healthy' as const,
+            responseTimeMs: 5,
+            errorReason: null,
+            title: 'Home',
+            links: [
+              { url: 'https://docs.example.com/slow', anchorText: 'Slow' },
+            ],
+          };
+        }
+        await new Promise<void>((resolve) => {
+          req.signal?.addEventListener('abort', () => resolve(), {
+            once: true,
+          });
+          subscriber.emit('message', crawlCancelChannel(run.id), 'cancel');
+        });
+        return {
+          finalUrl: url,
+          statusCode: null,
+          healthStatus: 'broken' as const,
+          responseTimeMs: 1,
+          errorReason: 'TIMEOUT',
+          title: null,
+          links: [],
+        };
+      }),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const fetcherFactory = {
+      create: vi.fn().mockReturnValue(mockFetcher),
+    } as unknown as FetcherFactory;
+
+    const processor = new CrawlProcessor(
+      repo,
+      sitesRepo,
+      makeConfig(),
+      makeRedisMock(subscriber),
+      fetcherFactory,
+    );
+
+    await processor.process({
+      data: { crawlRunId: run.id },
+    } as Job<CrawlJobPayload>);
+
+    expect(markCancelled).toHaveBeenCalledWith(run.id, {
+      totalUrls: 1,
+      healthyCount: 1,
+      warningCount: 0,
+      brokenCount: 0,
+    });
+    expect(markCompleted).not.toHaveBeenCalled();
+  });
+
+  it('marks run failed and closes resources when an unexpected error occurs', async () => {
+    const run = makeRun();
+    const site = makeSite();
+    const subscriber = new FakeRedisSubscriber();
+    const { repo, markFailed } = makeCrawlsRepoMock(run);
+
+    const sitesRepo = {
+      findById: vi.fn().mockResolvedValue(site),
+    } as unknown as SitesRepository;
+
+    const fetcherFactory = {
+      create: vi.fn().mockImplementation(() => {
+        throw new Error('Playwright disabled');
+      }),
+    } as unknown as FetcherFactory;
+
+    const processor = new CrawlProcessor(
+      repo,
+      sitesRepo,
+      makeConfig(),
+      makeRedisMock(subscriber),
+      fetcherFactory,
+    );
+
+    await processor.process({
+      data: { crawlRunId: run.id },
+    } as Job<CrawlJobPayload>);
+
+    expect(markFailed).toHaveBeenCalledWith(run.id, 'Playwright disabled');
+    expect(subscriber.quit).toHaveBeenCalledTimes(1);
+  });
+});
