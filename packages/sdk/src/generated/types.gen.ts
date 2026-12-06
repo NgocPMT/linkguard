@@ -942,3 +942,59 @@ export type CrawlsControllerCancelCrawlResponses = {
 };
 
 export type CrawlsControllerCancelCrawlResponse = CrawlsControllerCancelCrawlResponses[keyof CrawlsControllerCancelCrawlResponses];
+
+export type CrawlsControllerGetGraphData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        health?: 'all' | 'healthy' | 'warning' | 'broken';
+        scope?: 'all' | 'internal' | 'external';
+    };
+    url: '/api/crawls/{id}/graph';
+};
+
+export type CrawlsControllerGetGraphErrors = {
+    /**
+     * Invalid crawl run ID or filter parameters
+     */
+    400: unknown;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Crawl run not found
+     */
+    404: unknown;
+};
+
+export type CrawlsControllerGetGraphResponses = {
+    /**
+     * Filtered crawl graph snapshot
+     */
+    200: {
+        crawlRunId: string;
+        pruned: boolean;
+        nodes: Array<{
+            id: string;
+            url: string;
+            isInternal: boolean;
+            depth: number;
+            statusCode: number | null;
+            healthStatus: 'healthy' | 'warning' | 'broken';
+            responseTimeMs: number | null;
+            errorReason: string | null;
+            title: string | null;
+        }>;
+        edges: Array<{
+            id: string;
+            source: string;
+            target: string;
+            anchorText: string | null;
+        }>;
+    };
+};
+
+export type CrawlsControllerGetGraphResponse = CrawlsControllerGetGraphResponses[keyof CrawlsControllerGetGraphResponses];

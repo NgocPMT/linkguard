@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, ChannelsControllerCreateData, ChannelsControllerCreateErrors, ChannelsControllerCreateResponses, ChannelsControllerDeleteData, ChannelsControllerDeleteErrors, ChannelsControllerDeleteResponses, ChannelsControllerFindAllData, ChannelsControllerFindAllErrors, ChannelsControllerFindAllResponses, ChannelsControllerSendTestData, ChannelsControllerSendTestErrors, ChannelsControllerSendTestResponses, ChannelsControllerUpdateData, ChannelsControllerUpdateErrors, ChannelsControllerUpdateResponses, CrawlsControllerCancelCrawlData, CrawlsControllerCancelCrawlErrors, CrawlsControllerCancelCrawlResponses, CrawlsControllerFindByIdData, CrawlsControllerFindByIdErrors, CrawlsControllerFindByIdResponses, CrawlsControllerFindBySiteIdData, CrawlsControllerFindBySiteIdErrors, CrawlsControllerFindBySiteIdResponses, CrawlsControllerTriggerCrawlData, CrawlsControllerTriggerCrawlErrors, CrawlsControllerTriggerCrawlResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerReplaceChannelsData, SitesControllerReplaceChannelsErrors, SitesControllerReplaceChannelsResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
+import type { AuthControllerLoginData, AuthControllerLoginErrors, AuthControllerLoginResponses, AuthControllerLogoutData, AuthControllerLogoutResponses, AuthControllerMeData, AuthControllerMeErrors, AuthControllerMeResponses, AuthControllerRefreshData, AuthControllerRefreshErrors, AuthControllerRefreshResponses, ChannelsControllerCreateData, ChannelsControllerCreateErrors, ChannelsControllerCreateResponses, ChannelsControllerDeleteData, ChannelsControllerDeleteErrors, ChannelsControllerDeleteResponses, ChannelsControllerFindAllData, ChannelsControllerFindAllErrors, ChannelsControllerFindAllResponses, ChannelsControllerSendTestData, ChannelsControllerSendTestErrors, ChannelsControllerSendTestResponses, ChannelsControllerUpdateData, ChannelsControllerUpdateErrors, ChannelsControllerUpdateResponses, CrawlsControllerCancelCrawlData, CrawlsControllerCancelCrawlErrors, CrawlsControllerCancelCrawlResponses, CrawlsControllerFindByIdData, CrawlsControllerFindByIdErrors, CrawlsControllerFindByIdResponses, CrawlsControllerFindBySiteIdData, CrawlsControllerFindBySiteIdErrors, CrawlsControllerFindBySiteIdResponses, CrawlsControllerGetGraphData, CrawlsControllerGetGraphErrors, CrawlsControllerGetGraphResponses, CrawlsControllerTriggerCrawlData, CrawlsControllerTriggerCrawlErrors, CrawlsControllerTriggerCrawlResponses, HealthControllerCheckData, HealthControllerCheckErrors, HealthControllerCheckResponses, SitesControllerCreateData, SitesControllerCreateErrors, SitesControllerCreateResponses, SitesControllerFindAllData, SitesControllerFindAllErrors, SitesControllerFindAllResponses, SitesControllerFindOneData, SitesControllerFindOneErrors, SitesControllerFindOneResponses, SitesControllerRemoveData, SitesControllerRemoveErrors, SitesControllerRemoveResponses, SitesControllerReplaceChannelsData, SitesControllerReplaceChannelsErrors, SitesControllerReplaceChannelsResponses, SitesControllerUpdateData, SitesControllerUpdateErrors, SitesControllerUpdateResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -284,5 +284,18 @@ export const crawlsControllerCancelCrawl = <ThrowOnError extends boolean = false
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/crawls/{id}/cancel',
+    ...options
+});
+
+/**
+ * Get filtered crawl graph nodes and edges
+ */
+export const crawlsControllerGetGraph = <ThrowOnError extends boolean = false>(options: Options<CrawlsControllerGetGraphData, ThrowOnError>): RequestResult<CrawlsControllerGetGraphResponses, CrawlsControllerGetGraphErrors, ThrowOnError> => (options.client ?? client).get<CrawlsControllerGetGraphResponses, CrawlsControllerGetGraphErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'lg_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/crawls/{id}/graph',
     ...options
 });
