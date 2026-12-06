@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { of } from 'rxjs';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HttpErrorFilter } from '../common/filters/http-error.filter.js';
@@ -35,6 +36,7 @@ describe('CrawlsController', () => {
   const findById = vi.fn();
   const cancelCrawl = vi.fn();
   const getGraph = vi.fn();
+  const streamCrawl = vi.fn();
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -48,6 +50,7 @@ describe('CrawlsController', () => {
             findById,
             cancelCrawl,
             getGraph,
+            streamCrawl,
           },
         },
       ],
@@ -134,5 +137,23 @@ describe('CrawlsController', () => {
       .get(`/api/crawls/${RUN_ID}/graph?health=unknown`)
       .expect(400);
     expect(invalid.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('GET /api/crawls/:id/stream returns SSE stream of crawl events', async () => {
+    streamCrawl.mockResolvedValue(
+      of(
+        { type: 'snapshot', data: { run: SAMPLE_RUN, nodes: [], edges: [] } },
+        { type: 'run:finished', data: { run: SAMPLE_RUN } },
+      ),
+    );
+
+    const res = await request(app.getHttpServer())
+      .get(`/api/crawls/${RUN_ID}/stream`)
+      .expect(200);
+
+    expect(res.headers['content-type']).toContain('text/event-stream');
+    expect(res.text).toContain('event: snapshot');
+    expect(res.text).toContain('event: run:finished');
+    expect(streamCrawl).toHaveBeenCalledWith(RUN_ID);
   });
 });

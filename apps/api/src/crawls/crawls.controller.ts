@@ -3,10 +3,13 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  type MessageEvent,
   Param,
   Post,
   Query,
+  Sse,
 } from '@nestjs/common';
+import type { Observable } from 'rxjs';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
@@ -144,5 +147,18 @@ export class CrawlsController {
     @Query({ schema: CrawlGraphQuerySchema }) query: CrawlGraphQuery,
   ): Promise<CrawlGraphResponse> {
     return this.crawlsService.getGraph(runId, query);
+  }
+
+  @Sse('crawls/:id/stream')
+  @ApiOperation({ summary: 'Stream live crawl progress and graph updates' })
+  @ApiParam({ name: 'id', format: 'uuid', type: 'string' })
+  @ApiOkResponse({ description: 'Server-Sent Events stream for crawl run' })
+  @ApiBadRequestResponse({ description: 'Invalid crawl run ID format' })
+  @ApiNotFoundResponse({ description: 'Crawl run not found' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  async streamCrawl(
+    @Param('id', { schema: UuidParamSchema }) runId: string,
+  ): Promise<Observable<MessageEvent>> {
+    return this.crawlsService.streamCrawl(runId);
   }
 }

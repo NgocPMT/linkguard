@@ -3,12 +3,16 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  type MessageEvent,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
+import type { Observable } from 'rxjs';
 import { REDIS_CLIENT } from '../redis/redis.module.js';
 import { SitesRepository } from '../sites/sites.repository.js';
+import { CrawlEventsService } from './crawl-events.service.js';
 import {
   CRAWLS_QUEUE_NAME,
   crawlCancelChannel,
@@ -36,6 +40,7 @@ export class CrawlsService {
     @InjectQueue(CRAWLS_QUEUE_NAME)
     private readonly crawlsQueue: Queue<CrawlJobPayload>,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional() private readonly eventsService?: CrawlEventsService,
   ) {}
 
   async triggerCrawl(siteId: string): Promise<CrawlRunResponse> {
@@ -152,7 +157,14 @@ export class CrawlsService {
         run.id,
       );
       if (cancelled) {
-        return toCrawlRunResponse(cancelled);
+        const response = toCrawlRunResponse(cancelled);
+        await this.eventsService
+          ?.publish(cancelled.id, {
+            type: 'run:finished',
+            data: { run: response },
+          })
+          .catch(() => undefined);
+        return response;
       }
       const current = await this.crawlsRepo.findById(run.id);
       if (!current) {
@@ -179,5 +191,37 @@ export class CrawlsService {
     }
     await this.redis.publish(crawlCancelChannel(run.id), 'cancel');
     return toCrawlRunResponse(run);
+  }
+
+  async streamCrawl(runId: string): Promise<Observable<MessageEvent>> {
+    const initialRun = await this.crawlsRepo.findById(runId);
+    if (!initialRun) {
+      throw new NotFoundException(`Crawl run ${runId} not found`);
+    }
+
+    if (!this.eventsService) {
+      throw new Error('CrawlEventsService is not available');
+    }
+
+    return this.eventsService.subscribe(runId, async () => {
+      const latestRun = await this.crawlsRepo.findById(runId);
+      const effectiveRun = latestRun ?? initialRun;
+      if (effectiveRun.graphPrunedAt !== null) {
+        return {
+          run: toCrawlRunResponse(effectiveRun),
+          nodes: [],
+          edges: [],
+        };
+      }
+      const graph = await this.crawlsRepo.findGraphByRunId(runId, {
+        health: 'all',
+        scope: 'all',
+      });
+      return {
+        run: toCrawlRunResponse(effectiveRun),
+        nodes: graph.nodes,
+        edges: graph.edges,
+      };
+    });
   }
 }

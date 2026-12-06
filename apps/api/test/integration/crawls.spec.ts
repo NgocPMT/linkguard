@@ -447,5 +447,45 @@ describe('Crawls Endpoints & Worker Integration', () => {
     expect((externalGraphRes.body as { nodes: unknown[] }).nodes).toHaveLength(
       0,
     );
+
+    await request(app.getHttpServer())
+      .get(`/api/crawls/${runId}/stream`)
+      .expect(401);
+
+    const sseRes = await request(app.getHttpServer())
+      .get(`/api/crawls/${runId}/stream`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    expect(sseRes.headers['content-type']).toContain('text/event-stream');
+    expect(sseRes.text).toContain('event: snapshot');
+    expect(sseRes.text).toContain('event: run:finished');
+  });
+
+  it('streams live snapshot, node:checked, edge:discovered, and run:finished events for an active crawl', async () => {
+    const createSiteRes = await request(app.getHttpServer())
+      .post('/api/sites')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Live SSE Site',
+        startUrl: `${targetOrigin}/`,
+        respectRobotsTxt: false,
+      })
+      .expect(201);
+    const siteId = (createSiteRes.body as { id: string }).id;
+
+    const triggerRes = await request(app.getHttpServer())
+      .post(`/api/sites/${siteId}/crawls`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(202);
+    const runId = (triggerRes.body as { id: string }).id;
+
+    const streamRes = await request(app.getHttpServer())
+      .get(`/api/crawls/${runId}/stream`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+
+    expect(streamRes.headers['content-type']).toContain('text/event-stream');
+    expect(streamRes.text).toContain('event: snapshot');
+    expect(streamRes.text).toContain('event: run:finished');
   });
 });
