@@ -15,6 +15,7 @@ import {
   type CrawlRunRecord,
   toCrawlRunSummary,
 } from '../crawls/crawls.schemas.js';
+import { SiteSchedulerService } from './site-scheduler.service.js';
 import { type SiteRecord, SitesRepository } from './sites.repository.js';
 import type {
   CreateSiteInput,
@@ -57,6 +58,8 @@ export class SitesService {
     @Optional()
     @Inject(forwardRef(() => CrawlsRepository))
     private readonly crawlsRepository?: CrawlsRepository,
+    @Optional()
+    private readonly schedulerService?: SiteSchedulerService,
   ) {}
 
   async create(input: CreateSiteInput): Promise<SiteResponse> {
@@ -67,6 +70,7 @@ export class SitesService {
       name: input.name.trim(),
       startUrl: this.normalizeStartUrl(input.startUrl),
     });
+    await this.schedulerService?.syncSiteSchedule(created);
     return toSiteResponse(created, null);
   }
 
@@ -110,6 +114,7 @@ export class SitesService {
     if (!updated) {
       throw new NotFoundException(`Site ${id} not found`);
     }
+    await this.schedulerService?.syncSiteSchedule(updated);
     const latestBySite = this.crawlsRepository
       ? await this.crawlsRepository.findLatestBySiteIds([updated.id])
       : new Map<string, CrawlRunRecord>();
@@ -117,10 +122,20 @@ export class SitesService {
   }
 
   async delete(id: string): Promise<void> {
-    const deleted = await this.sitesRepository.delete(id);
-    if (!deleted) {
+    const existing = await this.sitesRepository.findById(id);
+    if (!existing) {
       throw new NotFoundException(`Site ${id} not found`);
     }
+
+    const latestBySite = this.crawlsRepository
+      ? await this.crawlsRepository.findLatestBySiteIds([id])
+      : new Map<string, CrawlRunRecord>();
+    const latestRun = latestBySite.get(id);
+    const activeRunningCrawlId =
+      latestRun && latestRun.status === 'running' ? latestRun.id : null;
+
+    await this.schedulerService?.removeSiteSchedule(id, activeRunningCrawlId);
+    await this.sitesRepository.delete(id);
   }
 
   async replaceChannels(
