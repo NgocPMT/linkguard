@@ -8,11 +8,15 @@ import type { FetcherFactory } from '../crawler/fetcher-factory.js';
 import type { SiteRecord } from '../sites/sites.repository.js';
 import type { SitesRepository } from '../sites/sites.repository.js';
 import { CrawlProcessor } from './crawl.processor.js';
+import type { CrawlRetentionService } from './crawl-retention.service.js';
 import {
   crawlCancelChannel,
   type CrawlJobPayload,
 } from './crawls.constants.js';
-import type { CrawlsRepository } from './crawls.repository.js';
+import {
+  CrawlAlreadyActiveError,
+  type CrawlsRepository,
+} from './crawls.repository.js';
 import type { CrawlRunRecord } from './crawls.schemas.js';
 
 function makeConfig(): EnvConfig {
@@ -93,6 +97,8 @@ function makeRedisMock(subscriber: FakeRedisSubscriber): Redis {
 
 function makeCrawlsRepoMock(run: CrawlRunRecord) {
   let nodeSeq = 0;
+  const createQueuedRun = vi.fn().mockResolvedValue(run);
+  const attachBullJobId = vi.fn().mockResolvedValue(run);
   const findById = vi.fn().mockResolvedValue(run);
   const markRunning = vi.fn().mockResolvedValue({ ...run, status: 'running' });
   const upsertNode = vi
@@ -108,6 +114,8 @@ function makeCrawlsRepoMock(run: CrawlRunRecord) {
   const markFailed = vi.fn().mockResolvedValue({ ...run, status: 'failed' });
 
   const repo = {
+    createQueuedRun,
+    attachBullJobId,
     findById,
     markRunning,
     upsertNode,
@@ -119,6 +127,8 @@ function makeCrawlsRepoMock(run: CrawlRunRecord) {
 
   return {
     repo,
+    createQueuedRun,
+    attachBullJobId,
     findById,
     markRunning,
     upsertNode,
@@ -309,5 +319,111 @@ describe('CrawlProcessor', () => {
 
     expect(markFailed).toHaveBeenCalledWith(run.id, 'Playwright disabled');
     expect(subscriber.quit).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates a scheduled run and completes crawl when triggered by job scheduler', async () => {
+    const run = makeRun({ trigger: 'scheduled' });
+    const site = makeSite({ cronExpression: '0 */6 * * *', isActive: true });
+    const subscriber = new FakeRedisSubscriber();
+    const { repo, createQueuedRun, attachBullJobId, markCompleted } =
+      makeCrawlsRepoMock(run);
+
+    const sitesRepo = {
+      findById: vi.fn().mockResolvedValue(site),
+    } as unknown as SitesRepository;
+
+    const mockFetcher: Fetcher = {
+      fetch: vi.fn().mockResolvedValue({
+        finalUrl: site.startUrl,
+        statusCode: 200,
+        healthStatus: 'healthy' as const,
+        responseTimeMs: 5,
+        errorReason: null,
+        title: 'Home',
+        links: [],
+      }),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const fetcherFactory = {
+      create: vi.fn().mockReturnValue(mockFetcher),
+    } as unknown as FetcherFactory;
+
+    const pruneSiteRuns = vi.fn().mockResolvedValue(1);
+    const retentionService = {
+      pruneSiteRuns,
+    } as unknown as CrawlRetentionService;
+
+    const processor = new CrawlProcessor(
+      repo,
+      sitesRepo,
+      makeConfig(),
+      makeRedisMock(subscriber),
+      fetcherFactory,
+      retentionService,
+    );
+
+    await processor.process({
+      id: 'repeat-job-1',
+      data: { siteId: site.id },
+    } as Job<CrawlJobPayload>);
+
+    expect(createQueuedRun).toHaveBeenCalledWith(site.id, 'scheduled');
+    expect(attachBullJobId).toHaveBeenCalledWith(run.id, 'repeat-job-1');
+    expect(markCompleted).toHaveBeenCalledWith(run.id, {
+      totalUrls: 1,
+      healthyCount: 1,
+      warningCount: 0,
+      brokenCount: 0,
+    });
+    expect(pruneSiteRuns).toHaveBeenCalledWith(site.id, site.retentionCount);
+  });
+
+  it('skips scheduled crawl gracefully when active crawl conflict or inactive site exists', async () => {
+    const run = makeRun({ trigger: 'scheduled' });
+    const activeSite = makeSite({
+      cronExpression: '0 */6 * * *',
+      isActive: true,
+    });
+    const subscriber = new FakeRedisSubscriber();
+    const deps1 = makeCrawlsRepoMock(run);
+    deps1.createQueuedRun.mockRejectedValue(
+      new CrawlAlreadyActiveError(activeSite.id),
+    );
+
+    const processor1 = new CrawlProcessor(
+      deps1.repo,
+      {
+        findById: vi.fn().mockResolvedValue(activeSite),
+      } as unknown as SitesRepository,
+      makeConfig(),
+      makeRedisMock(subscriber),
+      { create: vi.fn() } as unknown as FetcherFactory,
+    );
+
+    await expect(
+      processor1.process({
+        data: { siteId: activeSite.id },
+      } as Job<CrawlJobPayload>),
+    ).resolves.toBeUndefined();
+    expect(deps1.markRunning).not.toHaveBeenCalled();
+
+    const deps2 = makeCrawlsRepoMock(run);
+    const processor2 = new CrawlProcessor(
+      deps2.repo,
+      {
+        findById: vi.fn().mockResolvedValue(makeSite({ isActive: false })),
+      } as unknown as SitesRepository,
+      makeConfig(),
+      makeRedisMock(subscriber),
+      { create: vi.fn() } as unknown as FetcherFactory,
+    );
+
+    await expect(
+      processor2.process({
+        data: { siteId: activeSite.id },
+      } as Job<CrawlJobPayload>),
+    ).resolves.toBeUndefined();
+    expect(deps2.createQueuedRun).not.toHaveBeenCalled();
   });
 });
