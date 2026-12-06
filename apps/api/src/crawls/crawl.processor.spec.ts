@@ -7,6 +7,7 @@ import type { Fetcher } from '../crawler/fetcher.interface.js';
 import type { FetcherFactory } from '../crawler/fetcher-factory.js';
 import type { SiteRecord } from '../sites/sites.repository.js';
 import type { SitesRepository } from '../sites/sites.repository.js';
+import type { CrawlEventsService } from './crawl-events.service.js';
 import { CrawlProcessor } from './crawl.processor.js';
 import type { CrawlRetentionService } from './crawl-retention.service.js';
 import {
@@ -184,17 +185,37 @@ describe('CrawlProcessor', () => {
       create: vi.fn().mockReturnValue(mockFetcher),
     } as unknown as FetcherFactory;
 
+    const publishEvent = vi.fn().mockResolvedValue(undefined);
+    const eventsService = {
+      publish: publishEvent,
+    } as unknown as CrawlEventsService;
+
     const processor = new CrawlProcessor(
       repo,
       sitesRepo,
       makeConfig(),
       makeRedisMock(subscriber),
       fetcherFactory,
+      undefined,
+      eventsService,
     );
 
     await processor.process({
       data: { crawlRunId: run.id },
     } as Job<CrawlJobPayload>);
+
+    expect(publishEvent).toHaveBeenCalledWith(
+      run.id,
+      expect.objectContaining({ type: 'node:checked' }),
+    );
+    expect(publishEvent).toHaveBeenCalledWith(
+      run.id,
+      expect.objectContaining({ type: 'edge:discovered' }),
+    );
+    expect(publishEvent).toHaveBeenCalledWith(
+      run.id,
+      expect.objectContaining({ type: 'run:finished' }),
+    );
 
     expect(subscriber.subscribe).toHaveBeenCalledWith(
       crawlCancelChannel(run.id),
@@ -268,17 +289,33 @@ describe('CrawlProcessor', () => {
       create: vi.fn().mockReturnValue(mockFetcher),
     } as unknown as FetcherFactory;
 
+    const publishEvent = vi.fn().mockResolvedValue(undefined);
+    const eventsService = {
+      publish: publishEvent,
+    } as unknown as CrawlEventsService;
+
     const processor = new CrawlProcessor(
       repo,
       sitesRepo,
       makeConfig(),
       makeRedisMock(subscriber),
       fetcherFactory,
+      undefined,
+      eventsService,
     );
 
     await processor.process({
       data: { crawlRunId: run.id },
     } as Job<CrawlJobPayload>);
+
+    expect(publishEvent).toHaveBeenCalledWith(
+      run.id,
+      expect.objectContaining({ type: 'node:checked' }),
+    );
+    expect(publishEvent).toHaveBeenCalledWith(
+      run.id,
+      expect.objectContaining({ type: 'run:finished' }),
+    );
 
     expect(markCancelled).toHaveBeenCalledWith(run.id, {
       totalUrls: 1,
@@ -305,17 +342,29 @@ describe('CrawlProcessor', () => {
       }),
     } as unknown as FetcherFactory;
 
+    const publishEvent = vi.fn().mockResolvedValue(undefined);
+    const eventsService = {
+      publish: publishEvent,
+    } as unknown as CrawlEventsService;
+
     const processor = new CrawlProcessor(
       repo,
       sitesRepo,
       makeConfig(),
       makeRedisMock(subscriber),
       fetcherFactory,
+      undefined,
+      eventsService,
     );
 
     await processor.process({
       data: { crawlRunId: run.id },
     } as Job<CrawlJobPayload>);
+
+    expect(publishEvent).toHaveBeenCalledWith(
+      run.id,
+      expect.objectContaining({ type: 'run:finished' }),
+    );
 
     expect(markFailed).toHaveBeenCalledWith(run.id, 'Playwright disabled');
     expect(subscriber.quit).toHaveBeenCalledTimes(1);

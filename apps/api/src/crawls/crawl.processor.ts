@@ -9,6 +9,7 @@ import type { Fetcher } from '../crawler/fetcher.interface.js';
 import { FetcherFactory } from '../crawler/fetcher-factory.js';
 import { REDIS_CLIENT } from '../redis/redis.module.js';
 import { SitesRepository, type SiteRecord } from '../sites/sites.repository.js';
+import { CrawlEventsService } from './crawl-events.service.js';
 import { CrawlRetentionService } from './crawl-retention.service.js';
 import {
   CRAWLS_QUEUE_NAME,
@@ -19,7 +20,7 @@ import {
   CrawlAlreadyActiveError,
   CrawlsRepository,
 } from './crawls.repository.js';
-import type { CrawlRunRecord } from './crawls.schemas.js';
+import { type CrawlRunRecord, toCrawlRunResponse } from './crawls.schemas.js';
 
 /**
  * BullMQ worker processor that executes queued website crawls using BfsCrawler,
@@ -37,6 +38,7 @@ export class CrawlProcessor extends WorkerHost {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Optional() fetcherFactory?: FetcherFactory,
     @Optional() private readonly retentionService?: CrawlRetentionService,
+    @Optional() private readonly eventsService?: CrawlEventsService,
   ) {
     super();
     this.fetcherFactory =
@@ -115,6 +117,12 @@ export class CrawlProcessor extends WorkerHost {
 
     let fetcher: Fetcher | null = null;
     const nodeIdByUrl = new Map<string, string>();
+    const liveCounts = {
+      totalUrls: 0,
+      healthyCount: 0,
+      warningCount: 0,
+      brokenCount: 0,
+    };
 
     try {
       await subscriber.connect();
@@ -153,17 +161,59 @@ export class CrawlProcessor extends WorkerHost {
                 title: node.title,
               });
               nodeIdByUrl.set(node.url, nodeId);
+
+              liveCounts.totalUrls += 1;
+              if (node.healthStatus === 'healthy') {
+                liveCounts.healthyCount += 1;
+              } else if (node.healthStatus === 'warning') {
+                liveCounts.warningCount += 1;
+              } else {
+                liveCounts.brokenCount += 1;
+              }
+
+              await this.eventsService
+                ?.publish(run.id, {
+                  type: 'node:checked',
+                  data: {
+                    node: {
+                      id: nodeId,
+                      url: node.url,
+                      isInternal: node.isInternal,
+                      depth: node.depth,
+                      statusCode: node.statusCode,
+                      healthStatus: node.healthStatus,
+                      responseTimeMs: node.responseTimeMs,
+                      errorReason: node.errorReason,
+                      title: node.title,
+                    },
+                    counts: { ...liveCounts },
+                  },
+                })
+                .catch(() => undefined);
             },
             onEdgeDiscovered: async (edge) => {
               const sourceNodeId = nodeIdByUrl.get(edge.sourceUrl);
               const targetNodeId = nodeIdByUrl.get(edge.targetUrl);
               if (sourceNodeId && targetNodeId) {
-                await this.crawlsRepo.upsertEdge(
+                const edgeId = await this.crawlsRepo.upsertEdge(
                   run.id,
                   sourceNodeId,
                   targetNodeId,
                   edge.anchorText,
                 );
+                await this.eventsService
+                  ?.publish(run.id, {
+                    type: 'edge:discovered',
+                    data: {
+                      edge: {
+                        id: edgeId,
+                        source: sourceNodeId,
+                        target: targetNodeId,
+                        anchorText: edge.anchorText,
+                      },
+                    },
+                  })
+                  .catch(() => undefined);
               }
             },
           },
@@ -178,9 +228,17 @@ export class CrawlProcessor extends WorkerHost {
       };
 
       if (summary.status === 'cancelled' || abortController.signal.aborted) {
-        await this.crawlsRepo.markCancelled(run.id, counts);
+        const cancelled = await this.crawlsRepo.markCancelled(run.id, counts);
+        if (cancelled) {
+          await this.eventsService
+            ?.publish(run.id, {
+              type: 'run:finished',
+              data: { run: toCrawlRunResponse(cancelled) },
+            })
+            .catch(() => undefined);
+        }
       } else {
-        await this.crawlsRepo.markCompleted(run.id, counts);
+        const completed = await this.crawlsRepo.markCompleted(run.id, counts);
         if (this.retentionService) {
           try {
             await this.retentionService.pruneSiteRuns(
@@ -197,11 +255,27 @@ export class CrawlProcessor extends WorkerHost {
             );
           }
         }
+        if (completed) {
+          await this.eventsService
+            ?.publish(run.id, {
+              type: 'run:finished',
+              data: { run: toCrawlRunResponse(completed) },
+            })
+            .catch(() => undefined);
+        }
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Crawl ${run.id} failed: ${message}`);
-      await this.crawlsRepo.markFailed(run.id, message);
+      const failed = await this.crawlsRepo.markFailed(run.id, message);
+      if (failed) {
+        await this.eventsService
+          ?.publish(run.id, {
+            type: 'run:finished',
+            data: { run: toCrawlRunResponse(failed) },
+          })
+          .catch(() => undefined);
+      }
     } finally {
       await fetcher?.close?.().catch(() => undefined);
       await subscriber.unsubscribe(cancelChannel).catch(() => undefined);
