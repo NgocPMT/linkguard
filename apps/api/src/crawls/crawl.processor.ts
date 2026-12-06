@@ -8,13 +8,17 @@ import { BfsCrawler } from '../crawler/bfs-crawler.js';
 import type { Fetcher } from '../crawler/fetcher.interface.js';
 import { FetcherFactory } from '../crawler/fetcher-factory.js';
 import { REDIS_CLIENT } from '../redis/redis.module.js';
-import { SitesRepository } from '../sites/sites.repository.js';
+import { SitesRepository, type SiteRecord } from '../sites/sites.repository.js';
 import {
   CRAWLS_QUEUE_NAME,
   crawlCancelChannel,
   type CrawlJobPayload,
 } from './crawls.constants.js';
-import { CrawlsRepository } from './crawls.repository.js';
+import {
+  CrawlAlreadyActiveError,
+  CrawlsRepository,
+} from './crawls.repository.js';
+import type { CrawlRunRecord } from './crawls.schemas.js';
 
 /**
  * BullMQ worker processor that executes queued website crawls using BfsCrawler,
@@ -41,18 +45,55 @@ export class CrawlProcessor extends WorkerHost {
       });
   }
 
-  async process(job: Job<CrawlJobPayload>): Promise<void> {
-    const { crawlRunId } = job.data;
-    const run = await this.crawlsRepo.findById(crawlRunId);
-    if (!run || run.status !== 'queued') {
-      return;
+  private async resolveRunAndSite(
+    job: Job<CrawlJobPayload>,
+  ): Promise<{ run: CrawlRunRecord; site: SiteRecord } | null> {
+    if ('crawlRunId' in job.data) {
+      const run = await this.crawlsRepo.findById(job.data.crawlRunId);
+      if (!run || run.status !== 'queued') {
+        return null;
+      }
+
+      const site = await this.sitesRepo.findById(run.siteId);
+      if (!site) {
+        await this.crawlsRepo.markFailed(run.id, 'Site not found');
+        return null;
+      }
+
+      return { run, site };
     }
 
-    const site = await this.sitesRepo.findById(run.siteId);
-    if (!site) {
-      await this.crawlsRepo.markFailed(run.id, 'Site not found');
+    const site = await this.sitesRepo.findById(job.data.siteId);
+    if (!site || !site.isActive || !site.cronExpression) {
+      return null;
+    }
+
+    let run: CrawlRunRecord;
+    try {
+      run = await this.crawlsRepo.createQueuedRun(site.id, 'scheduled');
+    } catch (error) {
+      if (error instanceof CrawlAlreadyActiveError) {
+        this.logger.log(
+          `Skipping scheduled crawl for site ${site.id}: active crawl already exists`,
+        );
+        return null;
+      }
+      throw error;
+    }
+
+    if (job.id) {
+      await this.crawlsRepo.attachBullJobId(run.id, String(job.id));
+    }
+
+    return { run, site };
+  }
+
+  async process(job: Job<CrawlJobPayload>): Promise<void> {
+    const resolved = await this.resolveRunAndSite(job);
+    if (!resolved) {
       return;
     }
+    const { run, site } = resolved;
 
     const started = await this.crawlsRepo.markRunning(run.id);
     if (!started) {
