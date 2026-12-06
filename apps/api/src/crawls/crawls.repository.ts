@@ -1,10 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or } from 'drizzle-orm';
 import type { HealthStatus } from '../crawler/crawler.types.js';
 import type { LinkGuardDb } from '../db/index.js';
 import { crawlEdges, crawlNodes, crawlRuns } from '../db/schema.js';
-import type { CrawlRunRecord, CrawlTrigger } from './crawls.schemas.js';
+import type {
+  CrawlGraphQuery,
+  CrawlRunRecord,
+  CrawlTrigger,
+  GraphEdge,
+  GraphNode,
+} from './crawls.schemas.js';
 
 export interface CrawlCounts {
   totalUrls: number;
@@ -332,5 +338,66 @@ export class CrawlsRepository {
 
       return runsToPrune.length;
     });
+  }
+
+  async findGraphByRunId(
+    crawlRunId: string,
+    filters: CrawlGraphQuery,
+  ): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
+    const conditions = [eq(crawlNodes.crawlRunId, crawlRunId)];
+    if (filters.health !== 'all') {
+      conditions.push(eq(crawlNodes.healthStatus, filters.health));
+    }
+    if (filters.scope === 'internal') {
+      conditions.push(eq(crawlNodes.isInternal, true));
+    } else if (filters.scope === 'external') {
+      conditions.push(eq(crawlNodes.isInternal, false));
+    }
+
+    const nodeRows = await this.db
+      .select({
+        id: crawlNodes.id,
+        url: crawlNodes.url,
+        isInternal: crawlNodes.isInternal,
+        depth: crawlNodes.depth,
+        statusCode: crawlNodes.statusCode,
+        healthStatus: crawlNodes.healthStatus,
+        responseTimeMs: crawlNodes.responseTimeMs,
+        errorReason: crawlNodes.errorReason,
+        title: crawlNodes.title,
+      })
+      .from(crawlNodes)
+      .where(and(...conditions))
+      .orderBy(
+        asc(crawlNodes.depth),
+        asc(crawlNodes.checkedAt),
+        asc(crawlNodes.id),
+      );
+
+    if (nodeRows.length === 0) {
+      return { nodes: [], edges: [] };
+    }
+
+    const nodeIds = nodeRows.map((node) => node.id);
+    const edgeRows = await this.db
+      .select({
+        id: crawlEdges.id,
+        source: crawlEdges.sourceNodeId,
+        target: crawlEdges.targetNodeId,
+        anchorText: crawlEdges.anchorText,
+      })
+      .from(crawlEdges)
+      .where(
+        and(
+          eq(crawlEdges.crawlRunId, crawlRunId),
+          inArray(crawlEdges.sourceNodeId, nodeIds),
+          inArray(crawlEdges.targetNodeId, nodeIds),
+        ),
+      );
+
+    return {
+      nodes: nodeRows,
+      edges: edgeRows,
+    };
   }
 }

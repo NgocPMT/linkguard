@@ -34,6 +34,7 @@ describe('CrawlsController', () => {
   const findBySiteId = vi.fn();
   const findById = vi.fn();
   const cancelCrawl = vi.fn();
+  const getGraph = vi.fn();
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -46,6 +47,7 @@ describe('CrawlsController', () => {
             findBySiteId,
             findById,
             cancelCrawl,
+            getGraph,
           },
         },
       ],
@@ -108,5 +110,29 @@ describe('CrawlsController', () => {
       .post(`/api/crawls/${RUN_ID}/cancel`)
       .expect(200);
     expect(cancelled.body.status).toBe('cancelled');
+  });
+
+  it('GET /api/crawls/:id/graph validates health/scope filters and returns graph', async () => {
+    const sampleGraph = {
+      crawlRunId: RUN_ID,
+      pruned: false,
+      nodes: [],
+      edges: [],
+    };
+    getGraph.mockResolvedValue(sampleGraph);
+
+    const res = await request(app.getHttpServer())
+      .get(`/api/crawls/${RUN_ID}/graph?health=broken&scope=internal`)
+      .expect(200);
+    expect(res.body).toEqual(sampleGraph);
+    expect(getGraph).toHaveBeenCalledWith(RUN_ID, {
+      health: 'broken',
+      scope: 'internal',
+    });
+
+    const invalid = await request(app.getHttpServer())
+      .get(`/api/crawls/${RUN_ID}/graph?health=unknown`)
+      .expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_ERROR');
   });
 });
