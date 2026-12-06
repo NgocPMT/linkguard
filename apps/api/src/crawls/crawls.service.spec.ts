@@ -63,6 +63,7 @@ function makeDeps() {
   const transitionQueuedToCancelled = vi.fn();
   const findRunById = vi.fn();
   const findRunsBySiteId = vi.fn();
+  const findGraphByRunId = vi.fn();
 
   const crawlsRepo = {
     createQueuedRun,
@@ -71,6 +72,7 @@ function makeDeps() {
     transitionQueuedToCancelled,
     findById: findRunById,
     findBySiteId: findRunsBySiteId,
+    findGraphByRunId,
   } as unknown as CrawlsRepository;
 
   const findSiteById = vi.fn();
@@ -103,6 +105,7 @@ function makeDeps() {
     transitionQueuedToCancelled,
     findRunById,
     findRunsBySiteId,
+    findGraphByRunId,
     findSiteById,
     addJob,
     removeJob,
@@ -205,5 +208,57 @@ describe('CrawlsService', () => {
     await expect(
       service.cancelCrawl('22222222-2222-4222-8222-222222222222'),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('returns pruned empty graph when graphPrunedAt is set and filtered graph otherwise', async () => {
+    const prunedRun = makeRun({
+      status: 'completed',
+      graphPrunedAt: new Date('2026-12-06T00:00:00.000Z'),
+    });
+    const deps1 = makeDeps();
+    deps1.findRunById.mockResolvedValue(prunedRun);
+
+    const prunedGraph = await deps1.service.getGraph(prunedRun.id, {
+      health: 'all',
+      scope: 'all',
+    });
+    expect(prunedGraph).toEqual({
+      crawlRunId: prunedRun.id,
+      pruned: true,
+      nodes: [],
+      edges: [],
+    });
+    expect(deps1.findGraphByRunId).not.toHaveBeenCalled();
+
+    const activeRun = makeRun({ status: 'completed', graphPrunedAt: null });
+    const deps2 = makeDeps();
+    deps2.findRunById.mockResolvedValue(activeRun);
+    deps2.findGraphByRunId.mockResolvedValue({
+      nodes: [
+        {
+          id: '33333333-3333-4333-8333-333333333333',
+          url: 'https://docs.example.com/missing',
+          isInternal: true,
+          depth: 1,
+          statusCode: 404,
+          healthStatus: 'broken',
+          responseTimeMs: 12,
+          errorReason: 'HTTP_404',
+          title: null,
+        },
+      ],
+      edges: [],
+    });
+
+    const filtered = await deps2.service.getGraph(activeRun.id, {
+      health: 'broken',
+      scope: 'internal',
+    });
+    expect(deps2.findGraphByRunId).toHaveBeenCalledWith(activeRun.id, {
+      health: 'broken',
+      scope: 'internal',
+    });
+    expect(filtered.pruned).toBe(false);
+    expect(filtered.nodes).toHaveLength(1);
   });
 });

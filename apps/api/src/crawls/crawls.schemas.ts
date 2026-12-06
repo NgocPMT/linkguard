@@ -54,6 +54,61 @@ export const CrawlRunListResponseSchema = z.object({
 });
 export type CrawlRunListResponse = z.infer<typeof CrawlRunListResponseSchema>;
 
+export const CrawlHealthStatusSchema = z.enum(['healthy', 'warning', 'broken']);
+export type CrawlHealthStatus = z.infer<typeof CrawlHealthStatusSchema>;
+
+export const CrawlGraphHealthFilterSchema = z.enum([
+  'all',
+  'healthy',
+  'warning',
+  'broken',
+]);
+export type CrawlGraphHealthFilter = z.infer<
+  typeof CrawlGraphHealthFilterSchema
+>;
+
+export const CrawlGraphScopeFilterSchema = z.enum([
+  'all',
+  'internal',
+  'external',
+]);
+export type CrawlGraphScopeFilter = z.infer<typeof CrawlGraphScopeFilterSchema>;
+
+export const CrawlGraphQuerySchema = z.object({
+  health: CrawlGraphHealthFilterSchema.default('all'),
+  scope: CrawlGraphScopeFilterSchema.default('all'),
+});
+export type CrawlGraphQuery = z.infer<typeof CrawlGraphQuerySchema>;
+
+export const GraphNodeSchema = z.object({
+  id: z.uuid(),
+  url: z.string(),
+  isInternal: z.boolean(),
+  depth: z.number().int(),
+  statusCode: z.number().int().nullable(),
+  healthStatus: CrawlHealthStatusSchema,
+  responseTimeMs: z.number().int().nullable(),
+  errorReason: z.string().nullable(),
+  title: z.string().nullable(),
+});
+export type GraphNode = z.infer<typeof GraphNodeSchema>;
+
+export const GraphEdgeSchema = z.object({
+  id: z.uuid(),
+  source: z.uuid(),
+  target: z.uuid(),
+  anchorText: z.string().nullable(),
+});
+export type GraphEdge = z.infer<typeof GraphEdgeSchema>;
+
+export const CrawlGraphResponseSchema = z.object({
+  crawlRunId: z.uuid(),
+  pruned: z.boolean(),
+  nodes: z.array(GraphNodeSchema),
+  edges: z.array(GraphEdgeSchema),
+});
+export type CrawlGraphResponse = z.infer<typeof CrawlGraphResponseSchema>;
+
 export function toCrawlRunSummary(record: CrawlRunRecord): CrawlRunSummary {
   return {
     id: record.id,

@@ -23,6 +23,10 @@ import {
 } from '@nestjs/swagger';
 import { zodToOpenApiSchema } from '../openapi/openapi.js';
 import {
+  type CrawlGraphQuery,
+  CrawlGraphQuerySchema,
+  type CrawlGraphResponse,
+  CrawlGraphResponseSchema,
   CrawlIdParamSchema,
   type CrawlListQuery,
   CrawlListQuerySchema,
@@ -111,5 +115,34 @@ export class CrawlsController {
     @Param('id', { schema: UuidParamSchema }) runId: string,
   ): Promise<CrawlRunResponse> {
     return this.crawlsService.cancelCrawl(runId);
+  }
+
+  @Get('crawls/:id/graph')
+  @ApiOperation({ summary: 'Get filtered crawl graph nodes and edges' })
+  @ApiParam({ name: 'id', format: 'uuid', type: 'string' })
+  @ApiQuery({
+    name: 'health',
+    required: false,
+    enum: ['all', 'healthy', 'warning', 'broken'],
+  })
+  @ApiQuery({
+    name: 'scope',
+    required: false,
+    enum: ['all', 'internal', 'external'],
+  })
+  @ApiOkResponse({
+    description: 'Filtered crawl graph snapshot',
+    schema: zodToOpenApiSchema(CrawlGraphResponseSchema),
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid crawl run ID or filter parameters',
+  })
+  @ApiNotFoundResponse({ description: 'Crawl run not found' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  async getGraph(
+    @Param('id', { schema: UuidParamSchema }) runId: string,
+    @Query({ schema: CrawlGraphQuerySchema }) query: CrawlGraphQuery,
+  ): Promise<CrawlGraphResponse> {
+    return this.crawlsService.getGraph(runId, query);
   }
 }

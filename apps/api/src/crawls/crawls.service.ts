@@ -19,6 +19,8 @@ import {
   CrawlsRepository,
 } from './crawls.repository.js';
 import {
+  type CrawlGraphQuery,
+  type CrawlGraphResponse,
   type CrawlListQuery,
   type CrawlRunListResponse,
   type CrawlRunRecord,
@@ -107,6 +109,33 @@ export class CrawlsService {
       throw new NotFoundException(`Crawl run ${runId} not found`);
     }
     return toCrawlRunResponse(run);
+  }
+
+  async getGraph(
+    runId: string,
+    query: CrawlGraphQuery,
+  ): Promise<CrawlGraphResponse> {
+    const run = await this.crawlsRepo.findById(runId);
+    if (!run) {
+      throw new NotFoundException(`Crawl run ${runId} not found`);
+    }
+
+    if (run.graphPrunedAt !== null) {
+      return {
+        crawlRunId: run.id,
+        pruned: true,
+        nodes: [],
+        edges: [],
+      };
+    }
+
+    const graph = await this.crawlsRepo.findGraphByRunId(run.id, query);
+    return {
+      crawlRunId: run.id,
+      pruned: false,
+      nodes: graph.nodes,
+      edges: graph.edges,
+    };
   }
 
   async cancelCrawl(runId: string): Promise<CrawlRunResponse> {

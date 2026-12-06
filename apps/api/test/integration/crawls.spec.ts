@@ -414,5 +414,38 @@ describe('Crawls Endpoints & Worker Integration', () => {
     expect((cancelTerminal.body as { code: string }).code).toBe(
       'INVALID_STATE_TRANSITION',
     );
+
+    const fullGraphRes = await request(app.getHttpServer())
+      .get(`/api/crawls/${runId}/graph`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    expect(
+      fullGraphRes.body as {
+        crawlRunId: string;
+        pruned: boolean;
+        nodes: unknown[];
+        edges: unknown[];
+      },
+    ).toMatchObject({
+      crawlRunId: runId,
+      pruned: false,
+    });
+    expect((fullGraphRes.body as { nodes: unknown[] }).nodes).toHaveLength(3);
+    expect((fullGraphRes.body as { edges: unknown[] }).edges).toHaveLength(2);
+
+    const brokenGraphRes = await request(app.getHttpServer())
+      .get(`/api/crawls/${runId}/graph?health=broken`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    expect((brokenGraphRes.body as { nodes: unknown[] }).nodes).toHaveLength(1);
+    expect((brokenGraphRes.body as { edges: unknown[] }).edges).toHaveLength(0);
+
+    const externalGraphRes = await request(app.getHttpServer())
+      .get(`/api/crawls/${runId}/graph?scope=external`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    expect((externalGraphRes.body as { nodes: unknown[] }).nodes).toHaveLength(
+      0,
+    );
   });
 });
