@@ -224,6 +224,8 @@ describe('Crawls Endpoints & Worker Integration', () => {
     await migrate(db, {
       migrationsFolder: path.resolve(import.meta.dirname, '../../drizzle'),
     });
+    await db.delete(schema.sites);
+    await db.delete(schema.users);
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
