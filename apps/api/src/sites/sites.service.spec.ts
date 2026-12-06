@@ -288,7 +288,8 @@ describe('SitesService', () => {
 
   it('deletes a site or throws NotFoundException when missing', async () => {
     const record = makeSiteRecord();
-    deleteMock.mockResolvedValueOnce(record).mockResolvedValueOnce(null);
+    findByIdMock.mockResolvedValueOnce(record).mockResolvedValueOnce(null);
+    deleteMock.mockResolvedValueOnce(record);
     const service = new SitesService(makeConfig(), mockRepo, mockChannelsRepo);
 
     await expect(service.delete(record.id)).resolves.toBeUndefined();

@@ -1,6 +1,8 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import path from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import type { Queue } from 'bullmq';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
@@ -8,7 +10,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { configureHttpApp } from '../../src/app.setup.js';
+import { CRAWLS_QUEUE_NAME } from '../../src/crawls/crawls.constants.js';
 import * as schema from '../../src/db/schema.js';
+import { siteSchedulerId } from '../../src/sites/site-scheduler.service.js';
 import { SitesRepository } from '../../src/sites/sites.repository.js';
 
 const databaseUrl =
@@ -270,6 +274,11 @@ describe('Sites HTTP Integration (Create & Get)', () => {
       })
       .expect(201);
     const created = createRes.body as { id: string };
+    const crawlsQueue = app.get<Queue>(getQueueToken(CRAWLS_QUEUE_NAME));
+    const schedulersAfterCreate = await crawlsQueue.getJobSchedulers();
+    expect(schedulersAfterCreate.map((s) => s.key)).toContain(
+      siteSchedulerId(created.id),
+    );
 
     // Cross-origin cookie-authenticated PATCH is rejected with 403 FORBIDDEN
     await request(app.getHttpServer())
@@ -295,6 +304,10 @@ describe('Sites HTTP Integration (Create & Get)', () => {
       startUrl: 'https://patch.example.com/v2',
       cronExpression: null,
     });
+    const schedulersAfterPatch = await crawlsQueue.getJobSchedulers();
+    expect(schedulersAfterPatch.map((s) => s.key)).not.toContain(
+      siteSchedulerId(created.id),
+    );
 
     // DELETE removes site and subsequent GET returns 404
     await request(app.getHttpServer())
