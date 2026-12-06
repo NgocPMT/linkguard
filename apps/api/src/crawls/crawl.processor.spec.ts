@@ -1,10 +1,12 @@
 import { EventEmitter } from 'node:events';
-import type { Job } from 'bullmq';
+import type { Job, Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
+import type { ChannelsRepository } from '../channels/channels.repository.js';
 import type { EnvConfig } from '../config/env.js';
 import type { Fetcher } from '../crawler/fetcher.interface.js';
 import type { FetcherFactory } from '../crawler/fetcher-factory.js';
+import type { NotificationJobPayload } from '../notifications/notifications.constants.js';
 import type { SiteRecord } from '../sites/sites.repository.js';
 import type { SitesRepository } from '../sites/sites.repository.js';
 import type { CrawlEventsService } from './crawl-events.service.js';
@@ -474,5 +476,149 @@ describe('CrawlProcessor', () => {
       } as Job<CrawlJobPayload>),
     ).resolves.toBeUndefined();
     expect(deps2.createQueuedRun).not.toHaveBeenCalled();
+  });
+
+  it('enqueues notification jobs with exponential backoff when brokenCount >= 1 and skips when 0', async () => {
+    const brokenRun = makeRun({
+      brokenCount: 1,
+      totalUrls: 2,
+      healthyCount: 1,
+    });
+    const site = makeSite();
+    const subscriber = new FakeRedisSubscriber();
+    const deps1 = makeCrawlsRepoMock(brokenRun);
+    deps1.markCompleted.mockResolvedValue({
+      ...brokenRun,
+      status: 'completed',
+    });
+    const findTopBrokenLinksByRunId = vi.fn().mockResolvedValue([
+      {
+        url: 'https://docs.example.com/missing',
+        errorReason: 'HTTP_404',
+        statusCode: 404,
+        referrers: ['https://docs.example.com/'],
+      },
+    ]);
+    Object.assign(deps1.repo, { findTopBrokenLinksByRunId });
+
+    const findEnabledBySiteId = vi
+      .fn()
+      .mockResolvedValue([{ id: 'channel-a' }, { id: 'channel-b' }]);
+    const channelsRepo = {
+      findEnabledBySiteId,
+    } as unknown as ChannelsRepository;
+    const addNotification = vi.fn().mockResolvedValue({ id: 'notif-1' });
+    const notificationsQueue = {
+      add: addNotification,
+    } as unknown as Queue<NotificationJobPayload>;
+
+    const brokenFetcher: Fetcher = {
+      fetch: vi.fn(async (url: string) =>
+        url === 'https://docs.example.com/'
+          ? {
+              finalUrl: url,
+              statusCode: 200,
+              healthStatus: 'healthy' as const,
+              responseTimeMs: 5,
+              errorReason: null,
+              title: 'Home',
+              links: [
+                { url: 'https://docs.example.com/missing', anchorText: 'Dead' },
+              ],
+            }
+          : {
+              finalUrl: url,
+              statusCode: 404,
+              healthStatus: 'broken' as const,
+              responseTimeMs: 5,
+              errorReason: 'HTTP_404',
+              title: null,
+              links: [],
+            },
+      ),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const processor1 = new CrawlProcessor(
+      deps1.repo,
+      {
+        findById: vi.fn().mockResolvedValue(site),
+      } as unknown as SitesRepository,
+      makeConfig(),
+      makeRedisMock(subscriber),
+      {
+        create: vi.fn().mockReturnValue(brokenFetcher),
+      } as unknown as FetcherFactory,
+      undefined,
+      undefined,
+      channelsRepo,
+      notificationsQueue,
+    );
+
+    await processor1.process({
+      data: { crawlRunId: brokenRun.id },
+    } as Job<CrawlJobPayload>);
+
+    expect(addNotification).toHaveBeenCalledTimes(2);
+    expect(addNotification).toHaveBeenCalledWith(
+      'deliver-alert',
+      expect.objectContaining({
+        channelId: 'channel-a',
+        payload: expect.objectContaining({
+          crawlRunId: brokenRun.id,
+          brokenCount: 1,
+        }),
+      }),
+      {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
+      },
+    );
+
+    const healthyRun = makeRun({
+      brokenCount: 0,
+      totalUrls: 1,
+      healthyCount: 1,
+    });
+    const deps2 = makeCrawlsRepoMock(healthyRun);
+    deps2.markCompleted.mockResolvedValue({
+      ...healthyRun,
+      status: 'completed',
+    });
+    const addHealthy = vi.fn();
+    const healthyFetcher: Fetcher = {
+      fetch: vi.fn().mockResolvedValue({
+        finalUrl: site.startUrl,
+        statusCode: 200,
+        healthStatus: 'healthy' as const,
+        responseTimeMs: 5,
+        errorReason: null,
+        title: 'Home',
+        links: [],
+      }),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const processor2 = new CrawlProcessor(
+      deps2.repo,
+      {
+        findById: vi.fn().mockResolvedValue(site),
+      } as unknown as SitesRepository,
+      makeConfig(),
+      makeRedisMock(new FakeRedisSubscriber()),
+      {
+        create: vi.fn().mockReturnValue(healthyFetcher),
+      } as unknown as FetcherFactory,
+      undefined,
+      undefined,
+      channelsRepo,
+      { add: addHealthy } as unknown as Queue<NotificationJobPayload>,
+    );
+
+    await processor2.process({
+      data: { crawlRunId: healthyRun.id },
+    } as Job<CrawlJobPayload>);
+
+    expect(addHealthy).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, lt, or } from 'drizzle-orm';
 import type { HealthStatus } from '../crawler/crawler.types.js';
 import type { LinkGuardDb } from '../db/index.js';
 import { crawlEdges, crawlNodes, crawlRuns } from '../db/schema.js';
+import type { BrokenLinkSummary } from '../notifications/adapters/notification-adapter.interface.js';
 import type {
   CrawlGraphQuery,
   CrawlRunRecord,
@@ -399,5 +400,63 @@ export class CrawlsRepository {
       nodes: nodeRows,
       edges: edgeRows,
     };
+  }
+
+  async findTopBrokenLinksByRunId(
+    crawlRunId: string,
+    limit = 10,
+  ): Promise<BrokenLinkSummary[]> {
+    const brokenNodes = await this.db
+      .select({
+        id: crawlNodes.id,
+        url: crawlNodes.url,
+        errorReason: crawlNodes.errorReason,
+        statusCode: crawlNodes.statusCode,
+      })
+      .from(crawlNodes)
+      .where(
+        and(
+          eq(crawlNodes.crawlRunId, crawlRunId),
+          eq(crawlNodes.healthStatus, 'broken'),
+        ),
+      )
+      .orderBy(asc(crawlNodes.depth), asc(crawlNodes.url))
+      .limit(limit);
+
+    if (brokenNodes.length === 0) {
+      return [];
+    }
+
+    const brokenIds = brokenNodes.map((node) => node.id);
+    const referrerRows = await this.db
+      .select({
+        targetNodeId: crawlEdges.targetNodeId,
+        referrerUrl: crawlNodes.url,
+      })
+      .from(crawlEdges)
+      .innerJoin(crawlNodes, eq(crawlEdges.sourceNodeId, crawlNodes.id))
+      .where(
+        and(
+          eq(crawlEdges.crawlRunId, crawlRunId),
+          inArray(crawlEdges.targetNodeId, brokenIds),
+        ),
+      );
+
+    const referrersByTarget = new Map<string, Set<string>>();
+    for (const row of referrerRows) {
+      const existing = referrersByTarget.get(row.targetNodeId);
+      if (existing) {
+        existing.add(row.referrerUrl);
+      } else {
+        referrersByTarget.set(row.targetNodeId, new Set([row.referrerUrl]));
+      }
+    }
+
+    return brokenNodes.map((node) => ({
+      url: node.url,
+      errorReason: node.errorReason ?? 'UNKNOWN',
+      statusCode: node.statusCode,
+      referrers: [...(referrersByTarget.get(node.id) ?? [])],
+    }));
   }
 }

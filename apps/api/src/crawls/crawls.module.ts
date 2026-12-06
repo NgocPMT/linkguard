@@ -1,5 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { forwardRef, Module } from '@nestjs/common';
+import { ChannelsModule } from '../channels/channels.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { SitesModule } from '../sites/sites.module.js';
 import { CrawlEventsService } from './crawl-events.service.js';
 import { CrawlProcessor } from './crawl.processor.js';
@@ -13,6 +15,8 @@ import { CrawlsService } from './crawls.service.js';
   imports: [
     BullModule.registerQueue({ name: CRAWLS_QUEUE_NAME }),
     forwardRef(() => SitesModule),
+    ChannelsModule,
+    NotificationsModule,
   ],
   controllers: [CrawlsController],
   providers: [
