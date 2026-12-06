@@ -289,4 +289,48 @@ export class CrawlsRepository {
     }
     return row.id;
   }
+
+  async pruneExcessRunGraphs(
+    siteId: string,
+    retentionCount: number,
+  ): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      const completedRuns = await tx
+        .select({
+          id: crawlRuns.id,
+          graphPrunedAt: crawlRuns.graphPrunedAt,
+        })
+        .from(crawlRuns)
+        .where(
+          and(eq(crawlRuns.siteId, siteId), eq(crawlRuns.status, 'completed')),
+        )
+        .orderBy(
+          desc(crawlRuns.finishedAt),
+          desc(crawlRuns.createdAt),
+          desc(crawlRuns.id),
+        );
+
+      const runsToPrune = completedRuns
+        .slice(retentionCount)
+        .filter((run) => run.graphPrunedAt === null)
+        .map((run) => run.id);
+
+      if (runsToPrune.length === 0) {
+        return 0;
+      }
+
+      await tx
+        .delete(crawlEdges)
+        .where(inArray(crawlEdges.crawlRunId, runsToPrune));
+      await tx
+        .delete(crawlNodes)
+        .where(inArray(crawlNodes.crawlRunId, runsToPrune));
+      await tx
+        .update(crawlRuns)
+        .set({ graphPrunedAt: new Date() })
+        .where(inArray(crawlRuns.id, runsToPrune));
+
+      return runsToPrune.length;
+    });
+  }
 }

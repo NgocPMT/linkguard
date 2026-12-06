@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
@@ -167,6 +168,75 @@ describe('CrawlsRepository Integration', () => {
 
     const latestMap = await crawlsRepo.findLatestBySiteIds([site.id]);
     expect(latestMap.get(site.id)?.id).toBe(run.id);
+  });
+
+  it('prunes crawl_nodes and crawl_edges beyond retentionCount while preserving summary counts', async () => {
+    const site = await sitesRepo.create({
+      name: 'Retention Site',
+      startUrl: 'https://retention.example.com/',
+      retentionCount: 2,
+    });
+
+    const runIds: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const run = await crawlsRepo.createQueuedRun(site.id, 'manual');
+      const n1 = await crawlsRepo.upsertNode(run.id, {
+        url: 'https://retention.example.com/',
+        isInternal: true,
+        depth: 0,
+        statusCode: 200,
+        healthStatus: 'healthy',
+        responseTimeMs: 10,
+        errorReason: null,
+        title: `Run ${i}`,
+      });
+      const n2 = await crawlsRepo.upsertNode(run.id, {
+        url: 'https://retention.example.com/404',
+        isInternal: true,
+        depth: 1,
+        statusCode: 404,
+        healthStatus: 'broken',
+        responseTimeMs: 5,
+        errorReason: 'HTTP_404',
+        title: null,
+      });
+      await crawlsRepo.upsertEdge(run.id, n1, n2, 'Broken');
+      await crawlsRepo.markCompleted(run.id, {
+        totalUrls: 2,
+        healthyCount: 1,
+        warningCount: 0,
+        brokenCount: 1,
+      });
+      runIds.push(run.id);
+    }
+
+    const pruned = await crawlsRepo.pruneExcessRunGraphs(site.id, 2);
+    expect(pruned).toBe(1);
+
+    const oldestId = runIds[0]!;
+    const newestId = runIds[2]!;
+
+    const oldestNodes = await db
+      .select()
+      .from(schema.crawlNodes)
+      .where(eq(schema.crawlNodes.crawlRunId, oldestId));
+    const oldestEdges = await db
+      .select()
+      .from(schema.crawlEdges)
+      .where(eq(schema.crawlEdges.crawlRunId, oldestId));
+    expect(oldestNodes).toHaveLength(0);
+    expect(oldestEdges).toHaveLength(0);
+
+    const oldestRun = await crawlsRepo.findById(oldestId);
+    expect(oldestRun?.graphPrunedAt).not.toBeNull();
+    expect(oldestRun?.totalUrls).toBe(2);
+    expect(oldestRun?.brokenCount).toBe(1);
+
+    const newestNodes = await db
+      .select()
+      .from(schema.crawlNodes)
+      .where(eq(schema.crawlNodes.crawlRunId, newestId));
+    expect(newestNodes).toHaveLength(2);
   });
 });
 

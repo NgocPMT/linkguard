@@ -9,6 +9,7 @@ import type { Fetcher } from '../crawler/fetcher.interface.js';
 import { FetcherFactory } from '../crawler/fetcher-factory.js';
 import { REDIS_CLIENT } from '../redis/redis.module.js';
 import { SitesRepository, type SiteRecord } from '../sites/sites.repository.js';
+import { CrawlRetentionService } from './crawl-retention.service.js';
 import {
   CRAWLS_QUEUE_NAME,
   crawlCancelChannel,
@@ -35,6 +36,7 @@ export class CrawlProcessor extends WorkerHost {
     @Inject(ENV_CONFIG) private readonly config: EnvConfig,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Optional() fetcherFactory?: FetcherFactory,
+    @Optional() private readonly retentionService?: CrawlRetentionService,
   ) {
     super();
     this.fetcherFactory =
@@ -179,6 +181,22 @@ export class CrawlProcessor extends WorkerHost {
         await this.crawlsRepo.markCancelled(run.id, counts);
       } else {
         await this.crawlsRepo.markCompleted(run.id, counts);
+        if (this.retentionService) {
+          try {
+            await this.retentionService.pruneSiteRuns(
+              site.id,
+              site.retentionCount,
+            );
+          } catch (retentionError) {
+            this.logger.warn(
+              `Retention pruning failed for site ${site.id}: ${
+                retentionError instanceof Error
+                  ? retentionError.message
+                  : String(retentionError)
+              }`,
+            );
+          }
+        }
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

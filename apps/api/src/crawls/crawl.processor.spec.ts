@@ -8,6 +8,7 @@ import type { FetcherFactory } from '../crawler/fetcher-factory.js';
 import type { SiteRecord } from '../sites/sites.repository.js';
 import type { SitesRepository } from '../sites/sites.repository.js';
 import { CrawlProcessor } from './crawl.processor.js';
+import type { CrawlRetentionService } from './crawl-retention.service.js';
 import {
   crawlCancelChannel,
   type CrawlJobPayload,
@@ -348,12 +349,18 @@ describe('CrawlProcessor', () => {
       create: vi.fn().mockReturnValue(mockFetcher),
     } as unknown as FetcherFactory;
 
+    const pruneSiteRuns = vi.fn().mockResolvedValue(1);
+    const retentionService = {
+      pruneSiteRuns,
+    } as unknown as CrawlRetentionService;
+
     const processor = new CrawlProcessor(
       repo,
       sitesRepo,
       makeConfig(),
       makeRedisMock(subscriber),
       fetcherFactory,
+      retentionService,
     );
 
     await processor.process({
@@ -369,6 +376,7 @@ describe('CrawlProcessor', () => {
       warningCount: 0,
       brokenCount: 0,
     });
+    expect(pruneSiteRuns).toHaveBeenCalledWith(site.id, site.retentionCount);
   });
 
   it('skips scheduled crawl gracefully when active crawl conflict or inactive site exists', async () => {
