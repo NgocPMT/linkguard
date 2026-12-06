@@ -488,4 +488,92 @@ describe('Crawls Endpoints & Worker Integration', () => {
     expect(streamRes.text).toContain('event: snapshot');
     expect(streamRes.text).toContain('event: run:finished');
   });
+
+  it('delivers signed broken-link webhook alerts to subscribed enabled channels', async () => {
+    const receivedAlerts: Array<{
+      event: string | undefined;
+      body: {
+        brokenCount: number;
+        topBrokenLinks: Array<{ url: string; referrers: string[] }>;
+      };
+    }> = [];
+    const webhookServer = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        receivedAlerts.push({
+          event: req.headers['x-linkguard-event'] as string | undefined,
+          body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+            brokenCount: number;
+            topBrokenLinks: Array<{ url: string; referrers: string[] }>;
+          },
+        });
+        res.statusCode = 200;
+        res.end('ok');
+      });
+    });
+    await new Promise<void>((resolve) =>
+      webhookServer.listen(0, '127.0.0.1', resolve),
+    );
+
+    try {
+      const webhookAddr = webhookServer.address() as AddressInfo;
+      const channelRes = await request(app.getHttpServer())
+        .post('/api/channels')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({
+          name: 'Alert Webhook',
+          type: 'webhook',
+          config: {
+            url: `http://127.0.0.1:${webhookAddr.port}/hook`,
+            secret: 'alert-secret-1234',
+          },
+        })
+        .expect(201);
+      const channelId = (channelRes.body as { id: string }).id;
+
+      const siteRes = await request(app.getHttpServer())
+        .post('/api/sites')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({
+          name: 'Alert Target Site',
+          startUrl: `${targetOrigin}/`,
+          respectRobotsTxt: false,
+        })
+        .expect(201);
+      const siteId = (siteRes.body as { id: string }).id;
+
+      await request(app.getHttpServer())
+        .put(`/api/sites/${siteId}/channels`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ channelIds: [channelId] })
+        .expect(200);
+
+      await request(app.getHttpServer())
+        .post(`/api/sites/${siteId}/crawls`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(202);
+
+      for (
+        let attempt = 0;
+        attempt < 40 && receivedAlerts.length === 0;
+        attempt += 1
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+
+      expect(receivedAlerts).toHaveLength(1);
+      expect(receivedAlerts[0]?.event).toBe('crawl.broken_links');
+      expect(receivedAlerts[0]?.body.brokenCount).toBe(1);
+      expect(receivedAlerts[0]?.body.topBrokenLinks[0]).toMatchObject({
+        url: `${targetOrigin}/broken`,
+        referrers: [`${targetOrigin}/`],
+      });
+    } finally {
+      await db.delete(schema.notificationChannels);
+      await new Promise<void>((resolve) =>
+        webhookServer.close(() => resolve()),
+      );
+    }
+  });
 });

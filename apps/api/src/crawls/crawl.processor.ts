@@ -1,12 +1,18 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger, Optional } from '@nestjs/common';
-import type { Job } from 'bullmq';
+import type { Job, Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { ChannelsRepository } from '../channels/channels.repository.js';
 import { ENV_CONFIG } from '../config/app-config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { BfsCrawler } from '../crawler/bfs-crawler.js';
 import type { Fetcher } from '../crawler/fetcher.interface.js';
 import { FetcherFactory } from '../crawler/fetcher-factory.js';
+import type { AlertPayload } from '../notifications/adapters/notification-adapter.interface.js';
+import {
+  NOTIFICATIONS_QUEUE_NAME,
+  type NotificationJobPayload,
+} from '../notifications/notifications.constants.js';
 import { REDIS_CLIENT } from '../redis/redis.module.js';
 import { SitesRepository, type SiteRecord } from '../sites/sites.repository.js';
 import { CrawlEventsService } from './crawl-events.service.js';
@@ -39,6 +45,10 @@ export class CrawlProcessor extends WorkerHost {
     @Optional() fetcherFactory?: FetcherFactory,
     @Optional() private readonly retentionService?: CrawlRetentionService,
     @Optional() private readonly eventsService?: CrawlEventsService,
+    @Optional() private readonly channelsRepo?: ChannelsRepository,
+    @Optional()
+    @InjectQueue(NOTIFICATIONS_QUEUE_NAME)
+    private readonly notificationsQueue?: Queue<NotificationJobPayload>,
   ) {
     super();
     this.fetcherFactory =
@@ -262,6 +272,10 @@ export class CrawlProcessor extends WorkerHost {
               data: { run: toCrawlRunResponse(completed) },
             })
             .catch(() => undefined);
+
+          if (counts.brokenCount >= 1) {
+            await this.enqueueBrokenLinkAlerts(completed, site);
+          }
         }
       }
     } catch (error) {
@@ -282,6 +296,63 @@ export class CrawlProcessor extends WorkerHost {
       await subscriber.quit().catch(() => {
         subscriber.disconnect();
       });
+    }
+  }
+
+  private async enqueueBrokenLinkAlerts(
+    run: CrawlRunRecord,
+    site: SiteRecord,
+  ): Promise<void> {
+    if (!this.channelsRepo || !this.notificationsQueue) {
+      return;
+    }
+
+    try {
+      const enabledChannels = await this.channelsRepo.findEnabledBySiteId(
+        site.id,
+      );
+      if (enabledChannels.length === 0) {
+        return;
+      }
+
+      const topBrokenLinks = await this.crawlsRepo.findTopBrokenLinksByRunId(
+        run.id,
+        10,
+      );
+      const baseOrigin = (
+        this.config.CORS_ORIGIN ?? 'http://localhost:5173'
+      ).replace(/\/$/, '');
+      const payload: AlertPayload = {
+        siteName: site.name,
+        siteUrl: site.startUrl,
+        crawlRunId: run.id,
+        finishedAt: (run.finishedAt ?? new Date()).toISOString(),
+        totalUrls: run.totalUrls,
+        healthyCount: run.healthyCount,
+        warningCount: run.warningCount,
+        brokenCount: run.brokenCount,
+        topBrokenLinks,
+        dashboardUrl: `${baseOrigin}/crawls/${run.id}`,
+      };
+
+      await Promise.all(
+        enabledChannels.map((channel) =>
+          this.notificationsQueue!.add(
+            'deliver-alert',
+            { channelId: channel.id, payload },
+            {
+              attempts: 3,
+              backoff: { type: 'exponential', delay: 5000 },
+            },
+          ),
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to enqueue broken-link alerts for crawl ${run.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
   }
 }

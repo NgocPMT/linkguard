@@ -1,4 +1,6 @@
-import { Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
+import { forwardRef, Module } from '@nestjs/common';
+import { ChannelsModule } from '../channels/channels.module.js';
 import {
   NOTIFICATION_ADAPTERS,
   NotificationAdapterRegistry,
@@ -7,8 +9,14 @@ import { DiscordAdapter } from './adapters/discord.adapter.js';
 import { SlackAdapter } from './adapters/slack.adapter.js';
 import { TelegramAdapter } from './adapters/telegram.adapter.js';
 import { WebhookAdapter } from './adapters/webhook.adapter.js';
+import { NOTIFICATIONS_QUEUE_NAME } from './notifications.constants.js';
+import { NotificationsProcessor } from './notifications.processor.js';
 
 @Module({
+  imports: [
+    BullModule.registerQueue({ name: NOTIFICATIONS_QUEUE_NAME }),
+    forwardRef(() => ChannelsModule),
+  ],
   providers: [
     DiscordAdapter,
     SlackAdapter,
@@ -25,7 +33,8 @@ import { WebhookAdapter } from './adapters/webhook.adapter.js';
       inject: [DiscordAdapter, SlackAdapter, TelegramAdapter, WebhookAdapter],
     },
     NotificationAdapterRegistry,
+    NotificationsProcessor,
   ],
-  exports: [NotificationAdapterRegistry],
+  exports: [NotificationAdapterRegistry, BullModule],
 })
 export class NotificationsModule {}

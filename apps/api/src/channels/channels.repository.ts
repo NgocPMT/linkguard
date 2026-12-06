@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { LinkGuardDb } from '../db/index.js';
-import { notificationChannels } from '../db/schema.js';
+import { notificationChannels, siteChannels } from '../db/schema.js';
 
 export type NotificationChannelRecord =
   typeof notificationChannels.$inferSelect;
@@ -77,5 +77,24 @@ export class ChannelsRepository {
       .where(eq(notificationChannels.id, id))
       .returning({ id: notificationChannels.id });
     return deleted.length > 0;
+  }
+
+  async findEnabledBySiteId(
+    siteId: string,
+  ): Promise<NotificationChannelRecord[]> {
+    const rows = await this.db
+      .select({ channel: notificationChannels })
+      .from(siteChannels)
+      .innerJoin(
+        notificationChannels,
+        eq(siteChannels.channelId, notificationChannels.id),
+      )
+      .where(
+        and(
+          eq(siteChannels.siteId, siteId),
+          eq(notificationChannels.isEnabled, true),
+        ),
+      );
+    return rows.map((row) => row.channel);
   }
 }
